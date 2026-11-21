@@ -1,9 +1,7 @@
 package analyzer
 
 import (
-	"dup/dump"
 	"dup/metas"
-	"fmt"
 	"path/filepath"
 )
 
@@ -27,7 +25,7 @@ func Analyze(origin *Folder, copy *Folder, tempName string) *Analysis {
 
 	moveFolders(analysis, origin, copy)
 	removeIdentical(origin, copy)
-	moveFiles(analysis, origin, copy)
+	purge(analysis, origin, copy, tempName)
 
 	return analysis
 }
@@ -39,11 +37,8 @@ func moveFolders(analysis *Analysis, originFolder, copyFolder *Folder) {
 }
 
 func recMoveFolders(analysis *Analysis, originFolder *Folder, copyById map[string]*Folder) {
-	fmt.Println("recMoveFolders: origin", originFolder.Name, originFolder.Id)
-	fmt.Println("recMoveFolders: copyBtId", dump.Dump(copyById))
 	if originFolder.Id != "" {
 		if copyFolder, ok := copyById[originFolder.Id]; ok {
-			fmt.Println("recMoveFolders: copy", copyFolder.Name, copyFolder.Id)
 			if originFolder.Id == copyFolder.Id {
 				originPath := originFolder.Path()[1:]
 				analysis.Move = append(analysis.Move, Move{
@@ -84,5 +79,38 @@ func removeIdentical(originFolder, copyFolder *Folder) {
 	}
 }
 
-func moveFiles(analysis *Analysis, originFolder, copyFolder *Folder) {
+func purge(analysis *Analysis, originFolder, copyFolder *Folder, tempName string) {
+	originHashes := map[string]struct{}{}
+	copyHashes := map[string]struct{}{}
+	collectHashes(originFolder, originHashes)
+	collectHashes(copyFolder, copyHashes)
+	for originHash := range originHashes {
+		delete(copyHashes, originHash)
+	}
+	recPurge(analysis, copyFolder, copyHashes, tempName)
+}
+
+func recPurge(analysis *Analysis, folder *Folder, hashes map[string]struct{}, tempName string) {
+	for _, file := range folder.Files {
+		if _, ok := hashes[file.Hash]; ok {
+			purgeFolder := []string{file.Path()[0], tempName}
+			purgeFolder = append(purgeFolder, file.Path()[1:]...)
+			analysis.Move = append(analysis.Move, Move{
+				From: filepath.Join(file.Path()...),
+				To:   filepath.Join(purgeFolder...),
+			})
+		}
+	}
+	for _, subfolder := range folder.Subfolders {
+		recPurge(analysis, subfolder, hashes, tempName)
+	}
+}
+
+func collectHashes(folder *Folder, hashes map[string]struct{}) {
+	for _, file := range folder.Files {
+		hashes[file.Hash] = struct{}{}
+	}
+	for _, subfolder := range folder.Subfolders {
+		collectHashes(subfolder, hashes)
+	}
 }

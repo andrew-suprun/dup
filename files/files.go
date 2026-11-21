@@ -67,7 +67,6 @@ func (scanner *Scanner) scan(folder *metas.Folder) {
 		childPath := filepath.Join(folderPath, entry.Name())
 		if entry.IsDir() {
 			if !strings.HasPrefix(entry.Name(), "~~~") {
-				fmt.Println("folder", entry)
 				childFolder := folder.AddSubfolder(entry.Name())
 				folder.Subfolders[entry.Name()] = childFolder
 				scanner.scan(childFolder)
@@ -76,7 +75,6 @@ func (scanner *Scanner) scan(folder *metas.Folder) {
 			if !entry.Type().IsRegular() || entry.Name() == ".DS_Store" || strings.HasPrefix(entry.Name(), "._") {
 				continue
 			}
-			fmt.Println("file", entry)
 			info, err := entry.Info()
 			if err != nil {
 				scanner.err = err
