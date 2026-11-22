@@ -3,6 +3,7 @@ package analyzer
 import (
 	"dup/metas"
 	"path/filepath"
+	"slices"
 )
 
 type Analysis struct {
@@ -20,12 +21,14 @@ type Folders = metas.Folders
 type File = metas.File
 type Files = metas.Files
 
-func Analyze(origin *Folder, copy *Folder, tempName string) *Analysis {
+func Analyze(originRoot *Folder, copyRoot *Folder, tempName string) *Analysis {
 	analysis := &Analysis{}
 
-	moveFolders(analysis, origin, copy)
-	removeIdentical(origin, copy)
-	purge(analysis, origin, copy, tempName)
+	moveFolders(analysis, originRoot, copyRoot)
+	removeIdentical(originRoot, copyRoot)
+	purge(analysis, originRoot, copyRoot, tempName)
+	tempMove(analysis, originRoot, copyRoot, tempName)
+	moveAndCopy(analysis, originRoot, copyRoot)
 
 	return analysis
 }
@@ -80,25 +83,33 @@ func removeIdentical(originFolder, copyFolder *Folder) {
 }
 
 func purge(analysis *Analysis, originFolder, copyFolder *Folder, tempName string) {
-	originHashes := map[string]struct{}{}
-	copyHashes := map[string]struct{}{}
+	originHashes := map[string]int{}
+	copyHashes := map[string]int{}
 	collectHashes(originFolder, originHashes)
 	collectHashes(copyFolder, copyHashes)
-	for originHash := range originHashes {
-		delete(copyHashes, originHash)
+	for hash, copyFiles := range copyHashes {
+		if originFiles, ok := originHashes[hash]; ok {
+			if copyFiles > originFiles {
+				copyHashes[hash] = copyFiles - originFiles
+			} else {
+				delete(copyHashes, hash)
+			}
+		}
 	}
 	recPurge(analysis, copyFolder, copyHashes, tempName)
 }
 
-func recPurge(analysis *Analysis, folder *Folder, hashes map[string]struct{}, tempName string) {
+func recPurge(analysis *Analysis, folder *Folder, hashes map[string]int, tempName string) {
 	for _, file := range folder.Files {
-		if _, ok := hashes[file.Hash]; ok {
-			purgeFolder := []string{file.Path()[0], tempName}
+		if files, ok := hashes[file.Hash]; files > 0 && ok {
+			purgeFolder := []string{tempName}
 			purgeFolder = append(purgeFolder, file.Path()[1:]...)
 			analysis.Move = append(analysis.Move, Move{
-				From: filepath.Join(file.Path()...),
+				From: filepath.Join(file.Path()[1:]...),
 				To:   filepath.Join(purgeFolder...),
 			})
+			file.Remove()
+			hashes[file.Hash] -= 1
 		}
 	}
 	for _, subfolder := range folder.Subfolders {
@@ -106,11 +117,64 @@ func recPurge(analysis *Analysis, folder *Folder, hashes map[string]struct{}, te
 	}
 }
 
-func collectHashes(folder *Folder, hashes map[string]struct{}) {
+func collectHashes(folder *Folder, hashes map[string]int) {
 	for _, file := range folder.Files {
-		hashes[file.Hash] = struct{}{}
+		hashes[file.Hash] += 1
 	}
 	for _, subfolder := range folder.Subfolders {
 		collectHashes(subfolder, hashes)
+	}
+}
+
+func tempMove(analysis *Analysis, originFolder, copyFolder *Folder, tempName string) {
+	for _, file := range originFolder.Files {
+		if folder, ok := copyFolder.Subfolders[file.Name]; ok {
+			folderPath := folder.Path()[1:]
+			tempFolderPath := slices.Clone(folderPath)
+			tempFolderPath[len(tempFolderPath)-1] = folder.Name + tempName
+
+			analysis.Move = append(analysis.Move, Move{
+				From: filepath.Join(folderPath...),
+				To:   filepath.Join(tempFolderPath...),
+			})
+			folder.Move(tempFolderPath)
+		}
+		if file, ok := copyFolder.Files[file.Name]; ok {
+			filePath := file.Path()[1:]
+			tempFilePath := slices.Clone(filePath)
+			tempFilePath[len(tempFilePath)-1] = file.Name + tempName
+
+			analysis.Move = append(analysis.Move, Move{
+				From: filepath.Join(filePath...),
+				To:   filepath.Join(tempFilePath...),
+			})
+			file.Move(tempFilePath)
+		}
+	}
+	for name, originSubfolder := range originFolder.Subfolders {
+		if copySubfolder, ok := copyFolder.Subfolders[name]; ok {
+			tempMove(analysis, originSubfolder, copySubfolder, tempName)
+		}
+	}
+}
+
+func moveAndCopy(analysis *Analysis, originFolder, copyFolder *Folder) {
+	for _, originFile := range originFolder.Files {
+		originPath := originFile.Path()[1:]
+		copyFile := copyFolder.FindByHash(originFile.Hash)
+		if copyFile == nil {
+			analysis.Copy = append(analysis.Copy, filepath.Join(originPath...))
+		} else {
+			copyPath := copyFile.Path()[1:]
+			analysis.Move = append(analysis.Move, Move{
+				From: filepath.Join(copyPath...),
+				To:   filepath.Join(originPath...),
+			})
+			copyFile.Remove()
+		}
+		originFile.Remove()
+	}
+	for _, subfolder := range originFolder.Subfolders {
+		moveAndCopy(analysis, subfolder, copyFolder)
 	}
 }

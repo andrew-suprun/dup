@@ -119,6 +119,21 @@ func (folder *Folder) Move(path []string) {
 // 	return nil
 // }
 
+func (folder *Folder) FindByHash(hash string) *File {
+	for _, file := range folder.Files {
+		if file.Hash == hash {
+			return file
+		}
+	}
+	for _, subfolder := range folder.Subfolders {
+		file := subfolder.FindByHash(hash)
+		if file != nil {
+			return file
+		}
+	}
+	return nil
+}
+
 func (file *File) Path() []string {
 	return append(file.Parent.Path(), file.Name)
 }
