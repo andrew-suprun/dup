@@ -24,58 +24,76 @@ type File struct {
 
 type Files map[string]*File
 
-func (parent *Folder) AddSubfolder(name string) *Folder {
+func (self *Folder) Clone() *Folder {
+	clone := &Folder{
+		Name:       self.Name,
+		Id:         self.Id,
+		Files:      map[string]*File{},
+		Subfolders: map[string]*Folder{},
+	}
+	for _, file := range self.Files {
+		clone.AddFile(file.Name, file.Size, file.ModTime, file.Hash)
+	}
+	for _, subfolder := range self.Subfolders {
+		subfloderClone := subfolder.Clone()
+		subfloderClone.Parent = clone
+		clone.Subfolders[subfloderClone.Name] = subfloderClone
+	}
+	return clone
+}
+
+func (self *Folder) AddSubfolder(name string) *Folder {
 	folder := &Folder{
-		Parent:     parent,
+		Parent:     self,
 		Name:       name,
 		Subfolders: Folders{},
 		Files:      Files{},
 	}
-	if parent != nil {
-		parent.Subfolders[name] = folder
+	if self != nil {
+		self.Subfolders[name] = folder
 	}
 	return folder
 }
 
-func (parent *Folder) AddFile(name string, size int64, modTime time.Time, hash string) *File {
+func (self *Folder) AddFile(name string, size int64, modTime time.Time, hash string) *File {
 	file := &File{
-		Parent:  parent,
+		Parent:  self,
 		Name:    name,
 		Size:    size,
 		ModTime: modTime,
 		Hash:    hash,
 	}
-	if parent != nil {
-		parent.Files[name] = file
+	if self != nil {
+		self.Files[name] = file
 	}
 	return file
 }
 
-func (folder *Folder) GetSubfolder(name string) *Folder {
+func (self *Folder) GetSubfolder(name string) *Folder {
 
-	if _, ok := folder.Files[name]; ok {
+	if _, ok := self.Files[name]; ok {
 		panic("Cannot GetSubfolder(). A file with the same name exists.")
 	}
-	if subfolder, ok := folder.Subfolders[name]; ok {
+	if subfolder, ok := self.Subfolders[name]; ok {
 		return subfolder
 	}
-	return folder.AddSubfolder(name)
+	return self.AddSubfolder(name)
 }
 
-func (folder *Folder) Path() []string {
-	if folder.Parent == nil {
-		return []string{folder.Name}
+func (self *Folder) Path() []string {
+	if self.Parent == nil {
+		return []string{self.Name}
 	}
-	return append(folder.Parent.Path(), folder.Name)
+	return append(self.Parent.Path(), self.Name)
 }
 
-func (folder *Folder) Remove() {
-	delete(folder.Parent.Subfolders, folder.Name)
+func (self *Folder) Remove() {
+	delete(self.Parent.Subfolders, self.Name)
 }
 
-func (folder *Folder) Move(path []string) {
-	folder.Remove()
-	parentFolder := folder
+func (self *Folder) Move(path []string) {
+	self.Remove()
+	parentFolder := self
 	for parentFolder.Parent != nil {
 		parentFolder = parentFolder.Parent
 	}
@@ -89,9 +107,9 @@ func (folder *Folder) Move(path []string) {
 	if _, ok := parentFolder.Files[name]; ok {
 		panic("Cannot move Folder. A File with the same name exists.")
 	}
-	parentFolder.Subfolders[name] = folder
-	folder.Name = name
-	folder.Parent = parentFolder
+	parentFolder.Subfolders[name] = self
+	self.Name = name
+	self.Parent = parentFolder
 }
 
 // func (folder *Folder) FindByPath(path []string) *Folder {
@@ -119,13 +137,13 @@ func (folder *Folder) Move(path []string) {
 // 	return nil
 // }
 
-func (folder *Folder) FindByHash(hash string) *File {
-	for _, file := range folder.Files {
+func (self *Folder) FindByHash(hash string) *File {
+	for _, file := range self.Files {
 		if file.Hash == hash {
 			return file
 		}
 	}
-	for _, subfolder := range folder.Subfolders {
+	for _, subfolder := range self.Subfolders {
 		file := subfolder.FindByHash(hash)
 		if file != nil {
 			return file
