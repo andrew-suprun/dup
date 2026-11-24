@@ -2,7 +2,6 @@ package app
 
 import (
 	"dup/analyzer"
-	"dup/dump"
 	"dup/files"
 	"dup/metas"
 
@@ -18,7 +17,7 @@ import (
 )
 
 type App struct {
-	roots       []string
+	bases       []string
 	purgeFolder string
 	events      chan any
 	quit        chan struct{}
@@ -54,59 +53,75 @@ func Run() {
 	for _, path := range os.Args[1:] {
 		err := os.MkdirAll(path, 0755)
 		if err != nil {
-			log.Printf("Failed to scan archives: %W\n", err)
+			log.Printf("Failed to scan archives: %v\n", err)
 			panic(err)
 		}
-		root, err := AbsPath(path)
+		base, err := AbsPath(path)
 		if err != nil {
-			log.Printf("Failed to read root: $q: %W\n", path, err)
+			log.Printf("Failed to read base: %q: %v\n", path, err)
 			panic(err)
 		}
-		app.roots = append(app.roots, root)
+		app.bases = append(app.bases, base)
 	}
 
 	app.run()
 }
 
 func (app *App) run() {
-	for idx, root := range app.roots {
-		go files.ScanArchive(idx, root, app.events, app.quit)
+	for idx, base := range app.bases {
+		go files.ScanArchive(idx, base, app.events, app.quit)
 	}
-	scanned := make([]bool, len(app.roots))
-	fileMetas := make([]metas.Files, len(app.roots))
-	analyses := make([]analyzer.Analysis, len(app.roots))
+	scanned := make([]bool, len(app.bases))
+	moved := make([]bool, len(app.bases))
+	moved[0] = true
+	archives := make([]*metas.Folder, len(app.bases))
+	analyses := make([]*analyzer.Analysis, len(app.bases))
 scanLoop:
 	for {
 		event := <-app.events
 		// fmt.Printf("Event: %T %s\n", event, dump.Dump(event))
 		switch event := event.(type) {
-		case files.FolderScanned:
+		case metas.FolderScanned:
 			// fmt.Printf("files: %d | folders: %d | pending: %d\n", event.FilesScanned, event.FoldersScanned, event.FoldersToScan)
 			// TODO UI
-		case metas.Archive:
-			fmt.Println("ARCHIVE", dump.Dump(event))
-			fileMetas[event.Idx] = event.Files
+		case metas.ArchiveScanned:
+			archives[event.Idx] = event.Base
 			scanned[event.Idx] = true
 			if event.Idx == 0 {
-				for i := range app.roots[1:] {
+				for i := range app.bases[1:] {
 					idx := i + 1
 					if scanned[idx] {
-						analyses[idx] = analyzer.Analyze(fileMetas[0], fileMetas[idx])
+						analyses[idx] = analyzer.Analyze(archives[0].Clone(), archives[idx], app.purgeFolder)
+						if len(analyses[idx].Move) > 0 {
+							go files.MoveFiles(idx, app.bases[idx], analyses[idx].Move, app.events)
+						} else {
+							moved[idx] = true
+						}
 					}
 				}
 			} else {
 				if scanned[0] {
-					analyses[event.Idx] = analyzer.Analyze(fileMetas[0], fileMetas[event.Idx])
+					idx := event.Idx
+					analyses[idx] = analyzer.Analyze(archives[0].Clone(), archives[idx], app.purgeFolder)
+					if len(analyses[idx].Move) > 0 {
+						go files.MoveFiles(idx, app.bases[idx], analyses[idx].Move, app.events)
+					} else {
+						moved[idx] = true
+					}
 				}
 			}
-			allScanned := true
-			for _, s := range scanned {
+
+		case metas.FilesMoved:
+			fmt.Println("metas.FilesMoved", event.Idx)
+			moved[event.Idx] = true
+			allMoved := true
+			for _, s := range moved {
 				if !s {
-					allScanned = false
+					allMoved = false
 					break
 				}
 			}
-			if allScanned {
+			if allMoved {
 				break scanLoop
 			}
 
@@ -118,8 +133,7 @@ scanLoop:
 			log.Panicf("### Unexpected Event: %T", event)
 		}
 	}
-
-	// fmt.Println(dump.Dump(analyses))
+	fmt.Println("DONE")
 }
 
 func AbsPath(path string) (string, error) {

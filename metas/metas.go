@@ -4,6 +4,16 @@ import (
 	"time"
 )
 
+type Analysis struct {
+	Move []Move
+	Copy []string
+}
+
+type Move struct {
+	From string
+	To   string
+}
+
 type Folder struct {
 	Parent     *Folder
 	Name       string
@@ -179,10 +189,4 @@ func (file *File) Move(path []string) {
 	parentFolder.Files[name] = file
 	file.Name = name
 	file.Parent = parentFolder
-}
-
-type FolderScanned struct {
-	Idx            int
-	FilesScanned   int
-	FoldersScanned int
 }

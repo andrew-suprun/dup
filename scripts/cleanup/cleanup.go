@@ -20,9 +20,9 @@ func main() {
 	fmt.Println(dump.Dump(tree))
 }
 
-func collectStats(root string) *Folder {
-	tree := &Folder{Name: root}
-	recCollectStats(root, tree)
+func collectStats(base string) *Folder {
+	tree := &Folder{Name: base}
+	recCollectStats(base, tree)
 	return tree
 }
 
@@ -51,8 +51,8 @@ func markNonEmptyParents(folder *Folder) {
 	}
 }
 
-func clearEmpty(root *Folder) {
-	recClearEmpty("", root)
+func clearEmpty(base *Folder) {
+	recClearEmpty("", base)
 }
 
 func recClearEmpty(path string, folder *Folder) {

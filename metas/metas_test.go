@@ -10,31 +10,31 @@ import (
 
 func TestMetas(t *testing.T) {
 	now := time.Now()
-	root := &Folder{
-		Name:       "/root",
+	base := &Folder{
+		Name:       "/base",
 		Id:         "1",
 		Subfolders: Folders{},
 		Files:      Files{},
 	}
-	level1 := root.AddSubfolder("level1")
+	level1 := base.AddSubfolder("level1")
 	file := level1.AddFile("file1", 123, now, "hash")
 	fmt.Println("path1", file.Path())
-	if filepath.Join(file.Path()...) != "/root/level1/file1" {
+	if filepath.Join(file.Path()...) != "/base/level1/file1" {
 		t.FailNow()
 	}
 	file.Move([]string{"a", "b", "c", "d"})
 	fmt.Println("path2", file.Path())
-	if filepath.Join(file.Path()...) != "/root/a/b/c/d" {
+	if filepath.Join(file.Path()...) != "/base/a/b/c/d" {
 		t.FailNow()
 	}
 	file.Move([]string{"new", "file2"})
 	fmt.Println("path3", file.Path())
-	if filepath.Join(file.Path()...) != "/root/new/file2" {
+	if filepath.Join(file.Path()...) != "/base/new/file2" {
 		t.FailNow()
 	}
 	file.Move([]string{"level1", "file3"})
 	fmt.Println("path4", file.Path())
-	if filepath.Join(file.Path()...) != "/root/level1/file3" {
+	if filepath.Join(file.Path()...) != "/base/level1/file3" {
 		t.FailNow()
 	}
 	recovered := assertPanics(t, func() {

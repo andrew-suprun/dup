@@ -6,29 +6,21 @@ import (
 	"slices"
 )
 
-type Analysis struct {
-	Move []Move
-	Copy []string
-}
-
-type Move struct {
-	From string
-	To   string
-}
-
+type Analysis = metas.Analysis
+type Move = metas.Move
 type Folder = metas.Folder
 type Folders = metas.Folders
 type File = metas.File
 type Files = metas.Files
 
-func Analyze(originRoot *Folder, copyRoot *Folder, tempName string) *Analysis {
+func Analyze(originBase *Folder, copyBase *Folder, tempName string) *Analysis {
 	analysis := &Analysis{}
 
-	moveFolders(analysis, originRoot, copyRoot)
-	removeIdentical(originRoot, copyRoot)
-	purge(analysis, originRoot, copyRoot, tempName)
-	tempMove(analysis, originRoot, copyRoot, tempName)
-	moveAndCopy(analysis, originRoot, copyRoot)
+	moveFolders(analysis, originBase, copyBase)
+	removeIdentical(originBase, copyBase)
+	purge(analysis, originBase, copyBase, tempName)
+	tempMove(analysis, originBase, copyBase, tempName)
+	moveAndCopy(analysis, originBase, copyBase)
 
 	return analysis
 }

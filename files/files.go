@@ -25,10 +25,31 @@ type Files = metas.Files
 
 func ScanArchive(idx int, base string, events chan<- any, quit <-chan struct{}) {
 	var nilFolder *Folder
-	root := nilFolder.AddSubfolder(base)
+	baseFolder := nilFolder.AddSubfolder(base)
 	scanner := &Scanner{idx: idx, events: events, quit: quit}
-	scanner.scan(root)
-	events <- root
+	scanner.scan(baseFolder)
+	events <- metas.ArchiveScanned{
+		Idx:  idx,
+		Base: baseFolder,
+	}
+}
+
+func MoveFiles(idx int, base string, moves []metas.Move, events chan<- any) {
+	for _, file := range moves {
+		from := filepath.Join(base, file.From)
+		to := filepath.Join(base, file.To)
+		err := os.MkdirAll(filepath.Dir(to), 0755)
+		if err != nil {
+			events <- err
+			return
+		}
+		err = os.Rename(from, to)
+		if err != nil {
+			events <- err
+			return
+		}
+	}
+	events <- metas.FilesMoved{Idx: idx}
 }
 
 type Scanner struct {
