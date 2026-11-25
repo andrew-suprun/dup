@@ -17,11 +17,15 @@ import (
 )
 
 type App struct {
-	bases       []string
-	purgeFolder string
-	events      chan any
-	quit        chan struct{}
-	finished    []bool
+	bases        []string
+	purgeFolder  string
+	events       chan any
+	quit         chan struct{}
+	finished     []bool
+	analyses     []*analyzer.Analysis
+	copyCommands []metas.CopyCommand
+	archives     []*metas.Folder
+	moved        []bool
 }
 
 func Run() {
@@ -68,61 +72,51 @@ func Run() {
 }
 
 func (app *App) run() {
+	app.analyses = make([]*analyzer.Analysis, len(app.bases))
+	app.archives = make([]*metas.Folder, len(app.bases))
+	app.moved = make([]bool, len(app.bases))
 	for idx, base := range app.bases {
 		go files.ScanArchive(idx, base, app.events, app.quit)
 	}
 	scanned := make([]bool, len(app.bases))
-	moved := make([]bool, len(app.bases))
-	moved[0] = true
-	archives := make([]*metas.Folder, len(app.bases))
-	analyses := make([]*analyzer.Analysis, len(app.bases))
-scanLoop:
+	app.moved[0] = true
+mainLoop:
 	for {
 		event := <-app.events
+		// fmt.Printf("Event: %T\n", event)
 		// fmt.Printf("Event: %T %s\n", event, dump.Dump(event))
 		switch event := event.(type) {
 		case metas.FolderScanned:
 			// fmt.Printf("files: %d | folders: %d | pending: %d\n", event.FilesScanned, event.FoldersScanned, event.FoldersToScan)
 			// TODO UI
 		case metas.ArchiveScanned:
-			archives[event.Idx] = event.Base
+			app.archives[event.Idx] = event.Archive
 			scanned[event.Idx] = true
 			if event.Idx == 0 {
 				for i := range app.bases[1:] {
 					idx := i + 1
 					if scanned[idx] {
-						analyses[idx] = analyzer.Analyze(archives[0].Clone(), archives[idx], app.purgeFolder)
-						if len(analyses[idx].Move) > 0 {
-							go files.MoveFiles(idx, app.bases[idx], analyses[idx].Move, app.events)
-						} else {
-							moved[idx] = true
-						}
+						app.analyze(idx)
 					}
 				}
 			} else {
 				if scanned[0] {
-					idx := event.Idx
-					analyses[idx] = analyzer.Analyze(archives[0].Clone(), archives[idx], app.purgeFolder)
-					if len(analyses[idx].Move) > 0 {
-						go files.MoveFiles(idx, app.bases[idx], analyses[idx].Move, app.events)
-					} else {
-						moved[idx] = true
-					}
+					app.analyze(event.Idx)
 				}
 			}
 
 		case metas.FilesMoved:
 			fmt.Println("metas.FilesMoved", event.Idx)
-			moved[event.Idx] = true
+			app.moved[event.Idx] = true
 			allMoved := true
-			for _, s := range moved {
+			for _, s := range app.moved {
 				if !s {
 					allMoved = false
 					break
 				}
 			}
 			if allMoved {
-				break scanLoop
+				break mainLoop
 			}
 
 		case error:
@@ -133,7 +127,29 @@ scanLoop:
 			log.Panicf("### Unexpected Event: %T", event)
 		}
 	}
+	files.CopyFiles(app.copyCommands, app.events, app.quit)
+	// TODO walk folder tree to add ID meta
+	// TODO remove empty folders
 	fmt.Println("DONE")
+}
+
+func (app *App) analyze(idx int) {
+	app.analyses[idx] = analyzer.Analyze(app.archives[0].Clone(), app.archives[idx], app.purgeFolder)
+	go files.MoveFiles(idx, app.bases[idx], app.analyses[idx].Move, app.events, app.quit)
+	for _, path := range app.analyses[idx].Copy {
+		for cmdIdx := range app.copyCommands {
+			cmd := &app.copyCommands[cmdIdx]
+			if cmd.Path == path {
+				cmd.CopyBases = append(cmd.CopyBases, app.bases[idx])
+				return
+			}
+		}
+		app.copyCommands = append(app.copyCommands, metas.CopyCommand{
+			Path:       path,
+			OriginBase: app.bases[0],
+			CopyBases:  []string{app.bases[idx]},
+		})
+	}
 }
 
 func AbsPath(path string) (string, error) {

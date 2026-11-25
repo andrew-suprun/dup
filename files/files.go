@@ -2,6 +2,7 @@ package files
 
 import (
 	"crypto/sha256"
+	"dup/dump"
 	"dup/metas"
 	"encoding/base64"
 	"encoding/binary"
@@ -29,27 +30,37 @@ func ScanArchive(idx int, base string, events chan<- any, quit <-chan struct{}) 
 	scanner := &Scanner{idx: idx, events: events, quit: quit}
 	scanner.scan(baseFolder)
 	events <- metas.ArchiveScanned{
-		Idx:  idx,
-		Base: baseFolder,
+		Idx:     idx,
+		Archive: baseFolder,
 	}
 }
 
-func MoveFiles(idx int, base string, moves []metas.Move, events chan<- any) {
+func MoveFiles(idx int, base string, moves []metas.Move, events chan<- any, quit <-chan struct{}) {
+	fmt.Println("MOVE FILES", dump.Dump(moves))
 	for _, file := range moves {
+		if _, ok := <-quit; ok {
+			return
+		}
 		from := filepath.Join(base, file.From)
 		to := filepath.Join(base, file.To)
-		err := os.MkdirAll(filepath.Dir(to), 0755)
-		if err != nil {
-			events <- err
-			return
-		}
-		err = os.Rename(from, to)
-		if err != nil {
-			events <- err
-			return
-		}
+		fmt.Printf("MOVE from %q to %q\n", from, to)
+		// TODO
+		// err := os.MkdirAll(filepath.Dir(to), 0755)
+		// if err != nil {
+		// 	events <- err
+		// 	return
+		// }
+		// err = os.Rename(from, to)
+		// if err != nil {
+		// 	events <- err
+		// 	return
+		// }
 	}
 	events <- metas.FilesMoved{Idx: idx}
+}
+
+func CopyFiles(copyCommands []metas.CopyCommand, events chan<- any, quit <-chan struct{}) {
+	fmt.Println("COPIES", dump.Dump(copyCommands))
 }
 
 type Scanner struct {
