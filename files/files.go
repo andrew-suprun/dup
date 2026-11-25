@@ -2,7 +2,6 @@ package files
 
 import (
 	"crypto/sha256"
-	"dup/dump"
 	"dup/metas"
 	"encoding/base64"
 	"encoding/binary"
@@ -36,10 +35,12 @@ func ScanArchive(idx int, base string, events chan<- any, quit <-chan struct{}) 
 }
 
 func MoveFiles(idx int, base string, moves []metas.Move, events chan<- any, quit <-chan struct{}) {
-	fmt.Println("MOVE FILES", dump.Dump(moves))
 	for _, file := range moves {
-		if _, ok := <-quit; ok {
+		select {
+		case <-quit:
 			return
+		default:
+
 		}
 		from := filepath.Join(base, file.From)
 		to := filepath.Join(base, file.To)
@@ -60,7 +61,14 @@ func MoveFiles(idx int, base string, moves []metas.Move, events chan<- any, quit
 }
 
 func CopyFiles(copyCommands []metas.CopyCommand, events chan<- any, quit <-chan struct{}) {
-	fmt.Println("COPIES", dump.Dump(copyCommands))
+	for i := range copyCommands {
+		cmd := &copyCommands[i]
+		origin := cmd.Origin
+		fmt.Println("COPY", origin.Name, origin.Size, origin.ModTime, origin.Hash)
+		for _, dest := range cmd.CopyBases {
+			fmt.Println("  to", dest)
+		}
+	}
 }
 
 type Scanner struct {

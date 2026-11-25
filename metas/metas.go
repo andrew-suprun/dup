@@ -122,30 +122,18 @@ func (self *Folder) Move(path []string) {
 	self.Parent = parentFolder
 }
 
-// func (folder *Folder) FindByPath(path []string) *Folder {
-// 	if len(path) == 0 {
-// 		return folder
-// 	}
-// 	name := path[0]
-// 	for _, childFolder := range folder.Subfolders {
-// 		if childFolder.Name == name {
-// 			return childFolder.FindByPath(path[1:])
-// 		}
-// 	}
-// 	return nil
-// }
-
-// func (folder *Folder) FindBy(f func(*Folder) bool) *Folder {
-// 	if f(folder) {
-// 		return folder
-// 	}
-// 	for _, childFolder := range folder.Subfolders {
-// 		if f(childFolder) {
-// 			return childFolder.FindBy(f)
-// 		}
-// 	}
-// 	return nil
-// }
+func (folder *Folder) FindByPath(path []string) *File {
+	if len(path) == 1 {
+		return folder.Files[path[0]]
+	}
+	name := path[0]
+	for _, childFolder := range folder.Subfolders {
+		if childFolder.Name == name {
+			return childFolder.FindByPath(path[1:])
+		}
+	}
+	return nil
+}
 
 func (self *Folder) FindByHash(hash string) *File {
 	for _, file := range self.Files {

@@ -4,6 +4,7 @@ import (
 	"dup/analyzer"
 	"dup/files"
 	"dup/metas"
+	"strings"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -106,7 +107,6 @@ mainLoop:
 			}
 
 		case metas.FilesMoved:
-			fmt.Println("metas.FilesMoved", event.Idx)
 			app.moved[event.Idx] = true
 			allMoved := true
 			for _, s := range app.moved {
@@ -135,21 +135,25 @@ mainLoop:
 
 func (app *App) analyze(idx int) {
 	app.analyses[idx] = analyzer.Analyze(app.archives[0].Clone(), app.archives[idx], app.purgeFolder)
-	go files.MoveFiles(idx, app.bases[idx], app.analyses[idx].Move, app.events, app.quit)
 	for _, path := range app.analyses[idx].Copy {
+		originFile := app.archives[0].FindByPath(strings.Split(path, "/"))
+		added := false
 		for cmdIdx := range app.copyCommands {
 			cmd := &app.copyCommands[cmdIdx]
-			if cmd.Path == path {
+			if cmd.Origin == originFile {
 				cmd.CopyBases = append(cmd.CopyBases, app.bases[idx])
-				return
+				added = true
+				break
 			}
 		}
-		app.copyCommands = append(app.copyCommands, metas.CopyCommand{
-			Path:       path,
-			OriginBase: app.bases[0],
-			CopyBases:  []string{app.bases[idx]},
-		})
+		if !added {
+			app.copyCommands = append(app.copyCommands, metas.CopyCommand{
+				Origin:    originFile,
+				CopyBases: []string{app.bases[idx]},
+			})
+		}
 	}
+	go files.MoveFiles(idx, app.bases[idx], app.analyses[idx].Move, app.events, app.quit)
 }
 
 func AbsPath(path string) (string, error) {
