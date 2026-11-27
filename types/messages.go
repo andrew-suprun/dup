@@ -1,4 +1,4 @@
-package metas
+package types
 
 type FolderScanned struct {
 	Idx            int

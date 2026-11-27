@@ -1,4 +1,4 @@
-package metas
+package types
 
 import (
 	"dup/dump"

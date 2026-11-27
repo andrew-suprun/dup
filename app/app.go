@@ -3,7 +3,7 @@ package app
 import (
 	"dup/analyzer"
 	"dup/files"
-	"dup/metas"
+	"dup/types"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
@@ -24,8 +24,8 @@ type App struct {
 	quit         chan struct{}
 	finished     []bool
 	analyses     []*analyzer.Analysis
-	copyCommands []metas.CopyCommand
-	archives     []*metas.Folder
+	copyCommands []types.CopyCommand
+	archives     []*types.Folder
 	moved        []bool
 }
 
@@ -74,7 +74,7 @@ func Run() {
 
 func (app *App) run() {
 	app.analyses = make([]*analyzer.Analysis, len(app.bases))
-	app.archives = make([]*metas.Folder, len(app.bases))
+	app.archives = make([]*types.Folder, len(app.bases))
 	app.moved = make([]bool, len(app.bases))
 	for idx, base := range app.bases {
 		go files.ScanArchive(idx, base, app.events, app.quit)
@@ -87,10 +87,10 @@ mainLoop:
 		// fmt.Printf("Event: %T\n", event)
 		// fmt.Printf("Event: %T %s\n", event, dump.Dump(event))
 		switch event := event.(type) {
-		case metas.FolderScanned:
+		case types.FolderScanned:
 			// fmt.Printf("files: %d | folders: %d | pending: %d\n", event.FilesScanned, event.FoldersScanned, event.FoldersToScan)
 			// TODO UI
-		case metas.ArchiveScanned:
+		case types.ArchiveScanned:
 			app.archives[event.Idx] = event.Archive
 			scanned[event.Idx] = true
 			if event.Idx == 0 {
@@ -106,7 +106,7 @@ mainLoop:
 				}
 			}
 
-		case metas.FilesMoved:
+		case types.FilesMoved:
 			app.moved[event.Idx] = true
 			allMoved := true
 			for _, s := range app.moved {
@@ -147,7 +147,7 @@ func (app *App) analyze(idx int) {
 			}
 		}
 		if !added {
-			app.copyCommands = append(app.copyCommands, metas.CopyCommand{
+			app.copyCommands = append(app.copyCommands, types.CopyCommand{
 				Origin:    originFile,
 				CopyBases: []string{app.bases[idx]},
 			})

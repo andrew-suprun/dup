@@ -2,7 +2,7 @@ package files
 
 import (
 	"crypto/sha256"
-	"dup/metas"
+	"dup/types"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -18,23 +18,23 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-type Folder = metas.Folder
-type Folders = metas.Folders
-type File = metas.File
-type Files = metas.Files
+type Folder = types.Folder
+type Folders = types.Folders
+type File = types.File
+type Files = types.Files
 
 func ScanArchive(idx int, base string, events chan<- any, quit <-chan struct{}) {
 	var nilFolder *Folder
 	baseFolder := nilFolder.AddSubfolder(base)
 	scanner := &Scanner{idx: idx, events: events, quit: quit}
 	scanner.scan(baseFolder)
-	events <- metas.ArchiveScanned{
+	events <- types.ArchiveScanned{
 		Idx:     idx,
 		Archive: baseFolder,
 	}
 }
 
-func MoveFiles(idx int, base string, moves []metas.Move, events chan<- any, quit <-chan struct{}) {
+func MoveFiles(idx int, base string, moves []types.Move, events chan<- any, quit <-chan struct{}) {
 	for _, file := range moves {
 		select {
 		case <-quit:
@@ -57,10 +57,10 @@ func MoveFiles(idx int, base string, moves []metas.Move, events chan<- any, quit
 		// 	return
 		// }
 	}
-	events <- metas.FilesMoved{Idx: idx}
+	events <- types.FilesMoved{Idx: idx}
 }
 
-func CopyFiles(copyCommands []metas.CopyCommand, events chan<- any, quit <-chan struct{}) {
+func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan struct{}) {
 	for i := range copyCommands {
 		cmd := &copyCommands[i]
 		origin := cmd.Origin
@@ -80,7 +80,7 @@ type Scanner struct {
 	err            error
 }
 
-func (scanner *Scanner) scan(folder *metas.Folder) {
+func (scanner *Scanner) scan(folder *types.Folder) {
 	if scanner.err != nil {
 		scanner.events <- scanner.err
 		return
@@ -141,7 +141,7 @@ func (scanner *Scanner) scan(folder *metas.Folder) {
 	}
 
 	scanner.foldersScanned++
-	scanner.events <- metas.FolderScanned{
+	scanner.events <- types.FolderScanned{
 		Idx:            scanner.idx,
 		FilesScanned:   scanner.filesScanned,
 		FoldersScanned: scanner.foldersScanned,

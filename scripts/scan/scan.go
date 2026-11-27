@@ -3,7 +3,7 @@ package main
 import (
 	"dup/dump"
 	"dup/files"
-	"dup/metas"
+	"dup/types"
 	"fmt"
 	"os"
 )
@@ -15,7 +15,7 @@ func main() {
 		for {
 			event := <-events
 			fmt.Println(dump.Dump(event))
-			if _, ok := event.(*metas.Folder); ok {
+			if _, ok := event.(*types.Folder); ok {
 				quit <- struct{}{}
 			}
 		}

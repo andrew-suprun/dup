@@ -1,17 +1,17 @@
 package analyzer
 
 import (
-	"dup/metas"
+	"dup/types"
 	"path/filepath"
 	"slices"
 )
 
-type Analysis = metas.Analysis
-type Move = metas.Move
-type Folder = metas.Folder
-type Folders = metas.Folders
-type File = metas.File
-type Files = metas.Files
+type Analysis = types.Analysis
+type Move = types.Move
+type Folder = types.Folder
+type Folders = types.Folders
+type File = types.File
+type Files = types.Files
 
 func Analyze(originBase *Folder, copyBase *Folder, tempName string) *Analysis {
 	analysis := &Analysis{}
