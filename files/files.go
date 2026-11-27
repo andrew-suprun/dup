@@ -23,18 +23,18 @@ type Folders = types.Folders
 type File = types.File
 type Files = types.Files
 
-func ScanArchive(idx int, base string, events chan<- any, quit <-chan struct{}) {
+func ScanArchive(base string, events chan<- any, quit <-chan struct{}) {
 	var nilFolder *Folder
 	baseFolder := nilFolder.AddSubfolder(base)
-	scanner := &Scanner{idx: idx, events: events, quit: quit}
+	scanner := &Scanner{base: base, events: events, quit: quit}
 	scanner.scan(baseFolder)
 	events <- types.ArchiveScanned{
-		Idx:     idx,
+		Base:    base,
 		Archive: baseFolder,
 	}
 }
 
-func MoveFiles(idx int, base string, moves []types.Move, events chan<- any, quit <-chan struct{}) {
+func MoveFiles(base string, moves []types.Move, events chan<- any, quit <-chan struct{}) {
 	for _, file := range moves {
 		select {
 		case <-quit:
@@ -57,7 +57,7 @@ func MoveFiles(idx int, base string, moves []types.Move, events chan<- any, quit
 		// 	return
 		// }
 	}
-	events <- types.FilesMoved{Idx: idx}
+	events <- types.FilesMoved{Base: base}
 }
 
 func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan struct{}) {
@@ -72,7 +72,7 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 }
 
 type Scanner struct {
-	idx            int
+	base           string
 	events         chan<- any
 	quit           <-chan struct{}
 	filesScanned   int
@@ -142,7 +142,7 @@ func (scanner *Scanner) scan(folder *types.Folder) {
 
 	scanner.foldersScanned++
 	scanner.events <- types.FolderScanned{
-		Idx:            scanner.idx,
+		Base:           scanner.base,
 		FilesScanned:   scanner.filesScanned,
 		FoldersScanned: scanner.foldersScanned,
 	}

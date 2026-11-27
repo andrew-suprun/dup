@@ -18,15 +18,18 @@ import (
 )
 
 type App struct {
-	bases        []string
+	originBase   string
 	purgeFolder  string
 	events       chan any
 	quit         chan struct{}
-	finished     []bool
-	analyses     []*analyzer.Analysis
+	archives     map[string]*Archive
 	copyCommands []types.CopyCommand
-	archives     []*types.Folder
-	moved        []bool
+}
+
+type Archive struct {
+	meta     *types.Folder
+	analysis *analyzer.Analysis
+	moved    bool
 }
 
 func Run() {
@@ -52,10 +55,10 @@ func Run() {
 		purgeFolder: time.Now().Format("~~~060102-150405~~~"),
 		events:      make(chan any, 2*len(os.Args)-1),
 		quit:        make(chan struct{}),
-		finished:    make([]bool, len(os.Args)-1),
+		archives:    map[string]*Archive{},
 	}
 
-	for _, path := range os.Args[1:] {
+	for idx, path := range os.Args[1:] {
 		err := os.MkdirAll(path, 0755)
 		if err != nil {
 			log.Printf("Failed to scan archives: %v\n", err)
@@ -66,21 +69,21 @@ func Run() {
 			log.Printf("Failed to read base: %q: %v\n", path, err)
 			panic(err)
 		}
-		app.bases = append(app.bases, base)
+		if idx == 0 {
+			app.originBase = base
+		}
+		app.archives[base] = &Archive{}
 	}
 
 	app.run()
 }
 
 func (app *App) run() {
-	app.analyses = make([]*analyzer.Analysis, len(app.bases))
-	app.archives = make([]*types.Folder, len(app.bases))
-	app.moved = make([]bool, len(app.bases))
-	for idx, base := range app.bases {
-		go files.ScanArchive(idx, base, app.events, app.quit)
+	for base := range app.archives {
+		go files.ScanArchive(base, app.events, app.quit)
 	}
-	scanned := make([]bool, len(app.bases))
-	app.moved[0] = true
+	scanned := map[string]bool{}
+	app.archives[app.originBase].moved = true
 mainLoop:
 	for {
 		event := <-app.events
@@ -91,26 +94,27 @@ mainLoop:
 			// fmt.Printf("files: %d | folders: %d | pending: %d\n", event.FilesScanned, event.FoldersScanned, event.FoldersToScan)
 			// TODO UI
 		case types.ArchiveScanned:
-			app.archives[event.Idx] = event.Archive
-			scanned[event.Idx] = true
-			if event.Idx == 0 {
-				for i := range app.bases[1:] {
-					idx := i + 1
-					if scanned[idx] {
-						app.analyze(idx)
+			archive := app.archives[event.Base]
+			archive.meta = event.Archive
+			scanned[event.Base] = true
+			if event.Base == app.originBase {
+				for base := range app.archives {
+					if base != app.originBase && scanned[base] {
+						app.analyze(base)
 					}
 				}
 			} else {
-				if scanned[0] {
-					app.analyze(event.Idx)
+				if s, ok := scanned[app.originBase]; s && ok {
+					app.analyze(event.Base)
 				}
 			}
 
 		case types.FilesMoved:
-			app.moved[event.Idx] = true
+			archive := app.archives[event.Base]
+			archive.moved = true
 			allMoved := true
-			for _, s := range app.moved {
-				if !s {
+			for _, arc := range app.archives {
+				if !arc.moved {
 					allMoved = false
 					break
 				}
@@ -133,15 +137,17 @@ mainLoop:
 	fmt.Println("DONE")
 }
 
-func (app *App) analyze(idx int) {
-	app.analyses[idx] = analyzer.Analyze(app.archives[0].Clone(), app.archives[idx], app.purgeFolder)
-	for _, path := range app.analyses[idx].Copy {
-		originFile := app.archives[0].FindByPath(strings.Split(path, "/"))
+func (app *App) analyze(copyBase string) {
+	originArchive := app.archives[app.originBase]
+	copyArchive := app.archives[copyBase]
+	copyArchive.analysis = analyzer.Analyze(originArchive.meta.Clone(), copyArchive.meta, app.purgeFolder)
+	for _, path := range copyArchive.analysis.Copy {
+		originFile := originArchive.meta.FindByPath(strings.Split(path, "/"))
 		added := false
 		for cmdIdx := range app.copyCommands {
 			cmd := &app.copyCommands[cmdIdx]
 			if cmd.Origin == originFile {
-				cmd.CopyBases = append(cmd.CopyBases, app.bases[idx])
+				cmd.CopyBases = append(cmd.CopyBases, copyBase)
 				added = true
 				break
 			}
@@ -149,11 +155,11 @@ func (app *App) analyze(idx int) {
 		if !added {
 			app.copyCommands = append(app.copyCommands, types.CopyCommand{
 				Origin:    originFile,
-				CopyBases: []string{app.bases[idx]},
+				CopyBases: []string{copyBase},
 			})
 		}
 	}
-	go files.MoveFiles(idx, app.bases[idx], app.analyses[idx].Move, app.events, app.quit)
+	go files.MoveFiles(copyBase, copyArchive.analysis.Move, app.events, app.quit)
 }
 
 func AbsPath(path string) (string, error) {

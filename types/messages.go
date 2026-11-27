@@ -1,18 +1,18 @@
 package types
 
 type FolderScanned struct {
-	Idx            int
+	Base           string
 	FilesScanned   int
 	FoldersScanned int
 }
 
 type ArchiveScanned struct {
-	Idx     int
+	Base    string
 	Archive *Folder
 }
 
 type FilesMoved struct {
-	Idx int
+	Base string
 }
 
 type CopyCommand struct {
