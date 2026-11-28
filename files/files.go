@@ -137,7 +137,6 @@ func (scanner *Scanner) scan(folder *types.Folder) {
 	}
 }
 
-const bufSize int64 = 256 * 1024
 const folderMetaFields = 2
 const folderMetaVersion = "v1"
 const fileMetaFields = 4

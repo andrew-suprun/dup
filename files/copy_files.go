@@ -4,10 +4,13 @@ import (
 	"dup/types"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
 )
+
+const bufSize int64 = 256 * 1024
 
 func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan struct{}) {
 	writers := map[string]*Writer{}
@@ -40,8 +43,37 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 			}
 			copyWriters = append(copyWriters, writer)
 		}
+		if shouldQuit(quit) {
+			return
+		}
 		for idx, writer := range copyWriters {
 			writer.commands <- CreateFile(copyPaths[idx])
+		}
+		sourceFile, err := os.Open(originPath)
+		if err != nil {
+			events <- err
+		}
+
+		for {
+			if shouldQuit(quit) {
+				break
+			}
+			buf := make([]byte, bufSize)
+			n, err := sourceFile.Read(buf)
+			if err != nil && err != io.EOF {
+				events <- err
+			}
+			for _, writer := range copyWriters {
+				if shouldQuit(quit) {
+					break
+				}
+				writer.commands <- WriteBuffer(buf[:n])
+			}
+		}
+
+		sourceFile.Close()
+		for _, writer := range copyWriters {
+			writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
 		}
 	}
 }
@@ -102,5 +134,14 @@ func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 			}
 			return
 		}
+	}
+}
+
+func shouldQuit(quit <-chan struct{}) bool {
+	select {
+	case <-quit:
+		return true
+	default:
+		return false
 	}
 }
