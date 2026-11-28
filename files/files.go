@@ -60,17 +60,6 @@ func MoveFiles(base string, moves []types.Move, events chan<- any, quit <-chan s
 	events <- types.FilesMoved{Base: base}
 }
 
-func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan struct{}) {
-	for i := range copyCommands {
-		cmd := &copyCommands[i]
-		origin := cmd.Origin
-		fmt.Println("COPY", origin.Name, origin.Size, origin.ModTime, origin.Hash)
-		for _, dest := range cmd.CopyBases {
-			fmt.Println("  to", dest)
-		}
-	}
-}
-
 type Scanner struct {
 	base           string
 	events         chan<- any
@@ -197,9 +186,12 @@ func hashFile(path string, info fs.FileInfo) (string, error) {
 		}
 		hash.Write(buf[:nr])
 	}
-
 	strHash := base64.RawURLEncoding.EncodeToString(hash.Sum(nil))
-	meta := fmt.Sprintf("%s,%d,%s,%s", fileMetaVersion, info.Size(), info.ModTime().UTC().Format(time.RFC3339Nano), strHash)
-	xattr.Set(path, ".dup.meta.", []byte(meta))
+	setFileHash(path, info.Size(), info.ModTime(), strHash)
 	return strHash, nil
+}
+
+func setFileHash(path string, size int64, modTime time.Time, hash string) {
+	meta := fmt.Sprintf("%s,%d,%s,%s", fileMetaVersion, size, modTime.UTC().Format(time.RFC3339Nano), hash)
+	xattr.Set(path, ".dup.meta.", []byte(meta))
 }

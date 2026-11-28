@@ -120,8 +120,13 @@ mainLoop:
 				}
 			}
 			if allMoved {
-				break mainLoop
+				files.CopyFiles(app.copyCommands, app.events, app.quit)
 			}
+
+		case types.FilesCopied:
+			// TODO walk folder tree to add ID meta
+			// TODO remove empty folders
+			break mainLoop
 
 		case error:
 			fmt.Println("ERROR", event)
@@ -131,9 +136,6 @@ mainLoop:
 			log.Panicf("### Unexpected Event: %T", event)
 		}
 	}
-	files.CopyFiles(app.copyCommands, app.events, app.quit)
-	// TODO walk folder tree to add ID meta
-	// TODO remove empty folders
 	fmt.Println("DONE")
 }
 
