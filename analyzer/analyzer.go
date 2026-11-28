@@ -13,14 +13,14 @@ type Folders = types.Folders
 type File = types.File
 type Files = types.Files
 
-func Analyze(originBase *Folder, copyBase *Folder, tempName string) *Analysis {
+func Analyze(originArchive *Folder, copyArchive *Folder, tempName string) *Analysis {
 	analysis := &Analysis{}
 
-	moveFolders(analysis, originBase, copyBase)
-	removeIdentical(originBase, copyBase)
-	purge(analysis, originBase, copyBase, tempName)
-	tempMove(analysis, originBase, copyBase, tempName)
-	moveAndCopy(analysis, originBase, copyBase)
+	moveFolders(analysis, originArchive, copyArchive)
+	removeIdentical(originArchive, copyArchive)
+	purge(analysis, originArchive, copyArchive, tempName)
+	tempMove(analysis, originArchive, copyArchive, tempName)
+	moveAndCopy(analysis, originArchive, copyArchive)
 
 	return analysis
 }

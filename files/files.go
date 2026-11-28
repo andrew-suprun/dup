@@ -150,16 +150,21 @@ func hashFile(path string, info fs.FileInfo) (string, error) {
 			modTime, _ := time.Parse(time.RFC3339, record[2])
 			modTime = modTime.UTC().Round(time.Second)
 			hash := record[3]
-			if version == fileMetaVersion && size == info.Size() && modTime.Equal(info.ModTime()) && hash != "" {
+			if version == fileMetaVersion && size == info.Size() && modTime.Equal(info.ModTime().UTC().Round(time.Second)) && hash != "" {
 				return hash, nil
 			}
 		}
 	}
 
 	hash := sha256.New()
+	hash.Write([]byte(fileMetaVersion))
+
 	buf := make([]byte, bufSize)
 	binary.LittleEndian.PutUint64(buf, uint64(info.Size()))
 	hash.Write(buf[:8])
+
+	buf, _ = info.ModTime().UTC().Round(time.Second).MarshalBinary()
+	hash.Write(buf)
 
 	file, err := os.Open(path)
 	if err != nil {
@@ -189,6 +194,7 @@ func hashFile(path string, info fs.FileInfo) (string, error) {
 }
 
 func setFileHash(path string, size int64, modTime time.Time, hash string) {
-	meta := fmt.Sprintf("%s,%d,%s,%s", fileMetaVersion, size, modTime.UTC().Format(time.RFC3339Nano), hash)
-	xattr.Set(path, ".dup.meta.", []byte(meta))
+	meta := fmt.Sprintf("%s,%d,%s,%s", fileMetaVersion, size, modTime.UTC().Round(time.Second).Format(time.RFC3339), hash)
+	err := xattr.Set(path, ".dup.meta.", []byte(meta))
+	fmt.Printf("set meta %q: %q (err=%v)\n", path, meta, err)
 }

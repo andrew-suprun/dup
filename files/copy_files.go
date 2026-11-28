@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -14,11 +15,13 @@ const bufSize int64 = 256 * 1024
 
 func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan struct{}) {
 	writers := map[string]*Writer{}
+	wg := &sync.WaitGroup{}
 
 	defer func() {
 		for _, writer := range writers {
 			close(writer.commands)
 		}
+		wg.Wait()
 		events <- types.FilesCopied{}
 	}()
 
@@ -39,7 +42,8 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 			if writer == nil {
 				writer = &Writer{commands: make(chan any, 16)}
 				writers[dest] = writer
-				go writer.run(events, quit)
+				wg.Add(1)
+				go writer.run(wg, events, quit)
 			}
 			copyWriters = append(copyWriters, writer)
 		}
@@ -55,17 +59,10 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 		}
 
 		var n int
-		for err != io.EOF && !shouldQuit(quit) {
-			if shouldQuit(quit) {
-				break
-			}
+		for !shouldQuit(quit) {
 			buf := make([]byte, bufSize)
 			n, err = sourceFile.Read(buf)
-			if err == io.EOF {
-				err = nil
-				break
-			} else if err != nil {
-				events <- err
+			if err != nil {
 				break
 			}
 			for _, writer := range copyWriters {
@@ -77,12 +74,12 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 		}
 
 		sourceFile.Close()
-		if err == nil {
+
+		if err == io.EOF {
 			for _, writer := range copyWriters {
 				writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
 			}
 		} else {
-			fmt.Println("err", err)
 			for _, writer := range copyWriters {
 				writer.commands <- RemoveFile{}
 			}
@@ -105,7 +102,7 @@ type CloseFile struct {
 }
 type RemoveFile struct{}
 
-func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
+func (writer Writer) run(wg *sync.WaitGroup, events chan<- any, quit <-chan struct{}) {
 	var err error
 	for {
 		select {
@@ -117,6 +114,7 @@ func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 				err = os.MkdirAll(dirPath, 0755)
 				if err != nil {
 					events <- err
+					wg.Done()
 					return
 				}
 
@@ -124,7 +122,6 @@ func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 				if err != nil {
 					events <- err
 				}
-				fmt.Printf("created: %q\n", writer.fullPath)
 
 			case WriteBuffer:
 				n, writeErr := writer.file.Write(cmd)
@@ -137,7 +134,7 @@ func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 
 			case CloseFile:
 				writer.file.Close()
-				os.Chtimes(writer.fullPath, time.Now(), cmd.modTime)
+				err := os.Chtimes(writer.fullPath, time.Now(), cmd.modTime)
 
 				info, err := os.Stat(writer.fullPath)
 				if err == nil && info.Size() != cmd.size {
@@ -149,13 +146,13 @@ func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 
 			case RemoveFile:
 				os.Remove(writer.fullPath)
-				fmt.Printf("removed: %q\n", writer.fullPath)
 			}
 
 		case <-quit:
 			if writer.file != nil {
 				os.Remove(writer.fullPath)
 			}
+			wg.Done()
 			return
 		}
 	}
