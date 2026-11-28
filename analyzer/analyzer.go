@@ -26,12 +26,12 @@ func Analyze(originArchive *Folder, copyArchive *Folder, tempName string) *Analy
 }
 
 func moveFolders(analysis *Analysis, originFolder, copyFolder *Folder) {
-	copyById := map[string]*Folder{}
+	copyById := Folders{}
 	collectFoldersById(copyFolder, copyById)
 	recMoveFolders(analysis, originFolder, copyById)
 }
 
-func recMoveFolders(analysis *Analysis, originFolder *Folder, copyById map[string]*Folder) {
+func recMoveFolders(analysis *Analysis, originFolder *Folder, copyById Folders) {
 	if originFolder.Id != "" {
 		if copyFolder, ok := copyById[originFolder.Id]; ok {
 			if originFolder.Id == copyFolder.Id {
@@ -49,7 +49,7 @@ func recMoveFolders(analysis *Analysis, originFolder *Folder, copyById map[strin
 	}
 }
 
-func collectFoldersById(folder *Folder, byId map[string]*Folder) {
+func collectFoldersById(folder *Folder, byId Folders) {
 	if folder.Id != "" {
 		byId[folder.Id] = folder
 	}

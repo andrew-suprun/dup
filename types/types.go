@@ -38,8 +38,8 @@ func (self *Folder) Clone() *Folder {
 	clone := &Folder{
 		Name:       self.Name,
 		Id:         self.Id,
-		Files:      map[string]*File{},
-		Subfolders: map[string]*Folder{},
+		Files:      Files{},
+		Subfolders: Folders{},
 	}
 	for _, file := range self.Files {
 		clone.AddFile(file.Name, file.Size, file.ModTime, file.Hash)
