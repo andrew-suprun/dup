@@ -54,14 +54,19 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 			events <- err
 		}
 
-		for {
+		var n int
+		for err != io.EOF && !shouldQuit(quit) {
 			if shouldQuit(quit) {
 				break
 			}
 			buf := make([]byte, bufSize)
-			n, err := sourceFile.Read(buf)
-			if err != nil && err != io.EOF {
+			n, err = sourceFile.Read(buf)
+			if err == io.EOF {
+				err = nil
+				break
+			} else if err != nil {
 				events <- err
+				break
 			}
 			for _, writer := range copyWriters {
 				if shouldQuit(quit) {
@@ -72,8 +77,15 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 		}
 
 		sourceFile.Close()
-		for _, writer := range copyWriters {
-			writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
+		if err == nil {
+			for _, writer := range copyWriters {
+				writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
+			}
+		} else {
+			fmt.Println("err", err)
+			for _, writer := range copyWriters {
+				writer.commands <- RemoveFile{}
+			}
 		}
 	}
 }
@@ -91,6 +103,7 @@ type CloseFile struct {
 	modTime time.Time
 	hash    string
 }
+type RemoveFile struct{}
 
 func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 	var err error
@@ -101,11 +114,17 @@ func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 			case CreateFile:
 				writer.fullPath = string(cmd)
 				dirPath := filepath.Dir(writer.fullPath)
-				os.MkdirAll(dirPath, 0755)
+				err = os.MkdirAll(dirPath, 0755)
+				if err != nil {
+					events <- err
+					return
+				}
+
 				writer.file, err = os.Create(writer.fullPath)
 				if err != nil {
 					events <- err
 				}
+				fmt.Printf("created: %q\n", writer.fullPath)
 
 			case WriteBuffer:
 				n, writeErr := writer.file.Write(cmd)
@@ -127,7 +146,12 @@ func (writer Writer) run(events chan<- any, quit <-chan struct{}) {
 				}
 				setFileHash(writer.fullPath, cmd.size, cmd.modTime, cmd.hash)
 				writer.file = nil
+
+			case RemoveFile:
+				os.Remove(writer.fullPath)
+				fmt.Printf("removed: %q\n", writer.fullPath)
 			}
+
 		case <-quit:
 			if writer.file != nil {
 				os.Remove(writer.fullPath)
