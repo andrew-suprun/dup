@@ -12,6 +12,7 @@ type Folder = types.Folder
 type Folders = types.Folders
 type File = types.File
 type Files = types.Files
+type Id = string
 
 func Analyze(originArchive *Folder, copyArchive *Folder, tempName string) *Analysis {
 	analysis := &Analysis{}
@@ -26,21 +27,24 @@ func Analyze(originArchive *Folder, copyArchive *Folder, tempName string) *Analy
 }
 
 func moveFolders(analysis *Analysis, originFolder, copyFolder *Folder) {
-	copyById := Folders{}
+	copyById := map[Id]*Folder{}
 	collectFoldersById(copyFolder, copyById)
 	recMoveFolders(analysis, originFolder, copyById)
 }
 
-func recMoveFolders(analysis *Analysis, originFolder *Folder, copyById Folders) {
+func recMoveFolders(analysis *Analysis, originFolder *Folder, copyById map[Id]*Folder) {
 	if originFolder.Id != "" {
 		if copyFolder, ok := copyById[originFolder.Id]; ok {
 			if originFolder.Id == copyFolder.Id {
-				originPath := originFolder.Path()[1:]
-				analysis.Move = append(analysis.Move, Move{
-					From: filepath.Join(copyFolder.Path()[1:]...),
-					To:   filepath.Join(originPath...),
-				})
-				copyFolder.Move(originPath)
+				originPath := filepath.Join(originFolder.Path()[1:]...)
+				copyPath := filepath.Join(copyFolder.Path()[1:]...)
+				if originPath != copyPath {
+					analysis.Move = append(analysis.Move, Move{
+						From: copyPath,
+						To:   originPath,
+					})
+					copyFolder.Move(originFolder.Path()[1:])
+				}
 			}
 		}
 	}

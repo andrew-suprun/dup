@@ -14,17 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pkg/xattr"
 	"golang.org/x/text/unicode/norm"
 )
 
-type Folder = types.Folder
-type Folders = types.Folders
-type File = types.File
-type Files = types.Files
-
 func ScanArchive(base string, events chan<- any, quit <-chan struct{}) {
-	var nilFolder *Folder
+	var nilFolder *types.Folder
 	baseFolder := nilFolder.AddSubfolder(base)
 	scanner := &Scanner{base: base, events: events, quit: quit}
 	scanner.scan(baseFolder)
@@ -48,16 +42,14 @@ func (scanner *Scanner) scan(folder *types.Folder) {
 		scanner.events <- scanner.err
 		return
 	}
-	select {
-	case <-scanner.quit:
+	if shouldQuit(scanner.quit) {
 		return
-	default:
 	}
 
 	folderPath := filepath.Join(folder.Path()...)
-	data, err := xattr.Get(folderPath, ".dup.meta.")
-	record := strings.Split(string(data), ",")
-	if len(record) == folderMetaFields && record[0] == folderMetaVersion && err == nil {
+	meta := getMeta(folderPath)
+	record := strings.Split(meta, ",")
+	if len(record) == folderMetaFields && record[0] == folderMetaVersion {
 		folder.Id = record[1]
 	}
 
@@ -117,18 +109,16 @@ const fileMetaFields = 4
 const fileMetaVersion = "v1"
 
 func hashFile(path string, info fs.FileInfo) (string, error) {
-	data, err := xattr.Get(path, ".dup.meta.")
-	if err == nil {
-		record := strings.Split(string(data), ",")
-		if len(record) == fileMetaFields {
-			version := record[0]
-			size, _ := strconv.ParseInt(record[1], 10, 64)
-			modTime, _ := time.Parse(time.RFC3339, record[2])
-			modTime = modTime.UTC().Round(time.Second)
-			hash := record[3]
-			if version == fileMetaVersion && size == info.Size() && modTime.Equal(info.ModTime().UTC().Round(time.Second)) && hash != "" {
-				return hash, nil
-			}
+	meta := getMeta(path)
+	record := strings.Split(meta, ",")
+	if len(record) == fileMetaFields {
+		version := record[0]
+		size, _ := strconv.ParseInt(record[1], 10, 64)
+		modTime, _ := time.Parse(time.RFC3339, record[2])
+		modTime = modTime.UTC().Round(time.Second)
+		hash := record[3]
+		if version == fileMetaVersion && size == info.Size() && modTime.Equal(info.ModTime().UTC().Round(time.Second)) && hash != "" {
+			return hash, nil
 		}
 	}
 
@@ -171,6 +161,5 @@ func hashFile(path string, info fs.FileInfo) (string, error) {
 
 func setFileHash(path string, size int64, modTime time.Time, hash string) {
 	meta := fmt.Sprintf("%s,%d,%s,%s", fileMetaVersion, size, modTime.UTC().Round(time.Second).Format(time.RFC3339), hash)
-	err := xattr.Set(path, ".dup.meta.", []byte(meta))
-	fmt.Printf("set meta %q: %q (err=%v)\n", path, meta, err)
+	setMeta(path, meta)
 }

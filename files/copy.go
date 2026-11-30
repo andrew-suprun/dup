@@ -103,10 +103,20 @@ type CloseFile struct {
 type RemoveFile struct{}
 
 func (writer Writer) run(wg *sync.WaitGroup, events chan<- any, quit <-chan struct{}) {
+	defer func() {
+		wg.Done()
+	}()
+
 	var err error
 	for {
 		select {
-		case cmd := <-writer.commands:
+		case cmd, ok := <-writer.commands:
+			if !ok {
+				if writer.file != nil {
+					os.Remove(writer.fullPath)
+				}
+				return
+			}
 			switch cmd := cmd.(type) {
 			case CreateFile:
 				writer.fullPath = string(cmd)
@@ -114,7 +124,6 @@ func (writer Writer) run(wg *sync.WaitGroup, events chan<- any, quit <-chan stru
 				err = os.MkdirAll(dirPath, 0755)
 				if err != nil {
 					events <- err
-					wg.Done()
 					return
 				}
 
@@ -152,7 +161,6 @@ func (writer Writer) run(wg *sync.WaitGroup, events chan<- any, quit <-chan stru
 			if writer.file != nil {
 				os.Remove(writer.fullPath)
 			}
-			wg.Done()
 			return
 		}
 	}

@@ -17,6 +17,8 @@ type FilesMoved struct {
 
 type FilesCopied struct{}
 
+type FolderIdsSet struct{}
+
 type CopyCommand struct {
 	Origin    *File
 	CopyBases []string

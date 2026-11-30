@@ -24,6 +24,7 @@ type App struct {
 	quit         chan struct{}
 	archives     map[string]*Archive
 	copyCommands []types.CopyCommand
+	err          error
 }
 
 type Archive struct {
@@ -124,13 +125,22 @@ mainLoop:
 			}
 
 		case types.FilesCopied:
-			// TODO walk folder tree to add ID meta
+			metas := map[string]*types.Folder{}
+			for base, archive := range app.archives {
+				metas[base] = archive.meta
+			}
+			go files.SetFolderIds(app.originBase, metas, app.events, app.quit)
+
+		case types.FolderIdsSet:
 			// TODO remove empty folders
 			break mainLoop
 
 		case error:
 			fmt.Println("ERROR", event)
-			close(app.quit)
+			if app.err == nil {
+				close(app.quit)
+				app.err = event
+			}
 
 		default:
 			log.Panicf("### Unexpected Event: %T", event)
@@ -142,7 +152,7 @@ mainLoop:
 func (app *App) analyze(copyBase string) {
 	originArchive := app.archives[app.originBase]
 	copyArchive := app.archives[copyBase]
-	copyArchive.analysis = analyzer.Analyze(originArchive.meta.Clone(), copyArchive.meta, app.purgeFolder)
+	copyArchive.analysis = analyzer.Analyze(originArchive.meta.Clone(), copyArchive.meta.Clone(), app.purgeFolder)
 	for _, path := range copyArchive.analysis.Copy {
 		originFile := originArchive.meta.FindByPath(strings.Split(path, "/"))
 		added := false
