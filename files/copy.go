@@ -1,10 +1,8 @@
 package files
 
 import (
-	"dup/types"
+	"dup/events"
 	"errors"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -13,7 +11,7 @@ import (
 
 const bufSize int64 = 256 * 1024
 
-func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan struct{}) {
+func CopyFiles(copyCommands []events.CopyCommand, eventChan chan<- any, quitChan <-chan struct{}) {
 	writers := map[string]*Writer{}
 	wg := &sync.WaitGroup{}
 
@@ -22,69 +20,69 @@ func CopyFiles(copyCommands []types.CopyCommand, events chan<- any, quit <-chan 
 			close(writer.commands)
 		}
 		wg.Wait()
-		events <- types.FilesCopied{}
+		eventChan <- events.FilesCopied{}
 	}()
 
-	for i := range copyCommands {
-		cmd := &copyCommands[i]
-		origin := cmd.Origin
-		pathSegmets := origin.Path()
-		originPath := filepath.Join(pathSegmets...)
-		filePath := filepath.Join(pathSegmets[1:]...)
-		fmt.Println("COPY", originPath)
-		copyWriters := []*Writer{}
-		copyPaths := []string{}
-		for _, dest := range cmd.CopyBases {
-			copyPath := filepath.Join(dest, filePath)
-			copyPaths = append(copyPaths, copyPath)
-			fmt.Println("  to", copyPath)
-			writer, _ := writers[dest]
-			if writer == nil {
-				writer = &Writer{commands: make(chan any, 16)}
-				writers[dest] = writer
-				wg.Add(1)
-				go writer.run(wg, events, quit)
-			}
-			copyWriters = append(copyWriters, writer)
-		}
-		if shouldQuit(quit) {
-			return
-		}
-		for idx, writer := range copyWriters {
-			writer.commands <- CreateFile(copyPaths[idx])
-		}
-		sourceFile, err := os.Open(originPath)
-		if err != nil {
-			events <- err
-		}
+	// for i := range copyCommands {
+	// 	cmd := &copyCommands[i]
+	// 	origin := cmd.Origin
+	// 	pathSegmets := origin.Path()
+	// 	originPath := filepath.Join(pathSegmets...)
+	// 	filePath := filepath.Join(pathSegmets[1:]...)
+	// 	fmt.Println("COPY", originPath)
+	// 	copyWriters := []*Writer{}
+	// 	copyPaths := []string{}
+	// 	for _, dest := range cmd.CopyBases {
+	// 		copyPath := filepath.Join(dest, filePath)
+	// 		copyPaths = append(copyPaths, copyPath)
+	// 		fmt.Println("  to", copyPath)
+	// 		writer, _ := writers[dest]
+	// 		if writer == nil {
+	// 			writer = &Writer{commands: make(chan any, 16)}
+	// 			writers[dest] = writer
+	// 			wg.Add(1)
+	// 			go writer.run(wg, events, quitChan)
+	// 		}
+	// 		copyWriters = append(copyWriters, writer)
+	// 	}
+	// 	if shouldQuit(quitChan) {
+	// 		return
+	// 	}
+	// 	for idx, writer := range copyWriters {
+	// 		writer.commands <- CreateFile(copyPaths[idx])
+	// 	}
+	// 	sourceFile, err := os.Open(originPath)
+	// 	if err != nil {
+	// 		events <- err
+	// 	}
 
-		var n int
-		for !shouldQuit(quit) {
-			buf := make([]byte, bufSize)
-			n, err = sourceFile.Read(buf)
-			if err != nil {
-				break
-			}
-			for _, writer := range copyWriters {
-				if shouldQuit(quit) {
-					break
-				}
-				writer.commands <- WriteBuffer(buf[:n])
-			}
-		}
+	// 	var n int
+	// 	for !shouldQuit(quitChan) {
+	// 		buf := make([]byte, bufSize)
+	// 		n, err = sourceFile.Read(buf)
+	// 		if err != nil {
+	// 			break
+	// 		}
+	// 		for _, writer := range copyWriters {
+	// 			if shouldQuit(quitChan) {
+	// 				break
+	// 			}
+	// 			writer.commands <- WriteBuffer(buf[:n])
+	// 		}
+	// 	}
 
-		sourceFile.Close()
+	// 	sourceFile.Close()
 
-		if err == io.EOF {
-			for _, writer := range copyWriters {
-				writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
-			}
-		} else {
-			for _, writer := range copyWriters {
-				writer.commands <- RemoveFile{}
-			}
-		}
-	}
+	// 	if err == io.EOF {
+	// 		for _, writer := range copyWriters {
+	// 			writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
+	// 		}
+	// 	} else {
+	// 		for _, writer := range copyWriters {
+	// 			writer.commands <- RemoveFile{}
+	// 		}
+	// 	}
+	// }
 }
 
 type Writer struct {

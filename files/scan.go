@@ -2,7 +2,7 @@ package files
 
 import (
 	"crypto/sha256"
-	"dup/types"
+	"dup/events"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -17,90 +17,50 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-func ScanArchive(base string, events chan<- any, quit <-chan struct{}) {
-	var nilFolder *types.Folder
-	baseFolder := nilFolder.AddSubfolder(base)
-	scanner := &Scanner{base: base, events: events, quit: quit}
-	scanner.scan(baseFolder)
-	events <- types.ArchiveScanned{
-		Base:    base,
-		Archive: baseFolder,
-	}
-}
-
-type Scanner struct {
-	base           string
-	events         chan<- any
-	quit           <-chan struct{}
-	filesScanned   int
-	foldersScanned int
-	err            error
-}
-
-func (scanner *Scanner) scan(folder *types.Folder) {
-	if scanner.err != nil {
-		scanner.events <- scanner.err
-		return
-	}
-	if shouldQuit(scanner.quit) {
-		return
-	}
-
-	folderPath := filepath.Join(folder.Path()...)
-	meta := getMeta(folderPath)
-	record := strings.Split(meta, ",")
-	if len(record) == folderMetaFields && record[0] == folderMetaVersion {
-		folder.Id = record[1]
-	}
-
-	entries, err := os.ReadDir(folderPath)
-	if err != nil {
-		scanner.err = err
-		return
-	}
-	for _, entry := range entries {
-		childPath := filepath.Join(folderPath, entry.Name())
-		if entry.IsDir() {
-			if !strings.HasPrefix(entry.Name(), "~~~") {
-				childFolder := folder.AddSubfolder(entry.Name())
-				folder.Subfolders[entry.Name()] = childFolder
-				scanner.scan(childFolder)
+func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
+	archive := events.Archive{Base: base}
+	dirFs := os.DirFS(base)
+	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if shouldQuit(quitChan) {
+			return fs.SkipAll
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), "~~~") {
+				return fs.SkipDir
 			}
-		} else {
-			if !entry.Type().IsRegular() || entry.Name() == ".DS_Store" || strings.HasPrefix(entry.Name(), "._") {
-				continue
-			}
-			info, err := entry.Info()
+			archive.Folders = append(archive.Folders, events.Folder{Path: path, Id: getMeta(path)})
+		} else if d.Type().IsRegular() {
+			info, err := d.Info()
 			if err != nil {
-				scanner.err = err
-				return
+				return err
 			}
 
 			size := info.Size()
 			if size == 0 {
-				continue
+				return nil
 			}
 
 			modTime := info.ModTime()
 			modTime = modTime.UTC().Round(time.Second)
 
-			hash, err := hashFile(childPath, info)
+			hash, err := hashFile(filepath.Join(base, path), info)
 			if err != nil {
-				scanner.err = err
-				return
+				return err
 			}
-
-			folder.AddFile(norm.NFC.String(entry.Name()), size, modTime, hash)
-			scanner.filesScanned++
+			archive.Files = append(archive.Files, events.File{
+				Path:    norm.NFC.String(path),
+				Size:    size,
+				ModTime: modTime,
+				Hash:    hash,
+			})
 		}
-	}
+		return nil
+	})
 
-	scanner.foldersScanned++
-	scanner.events <- types.FolderScanned{
-		Base:           scanner.base,
-		FilesScanned:   scanner.filesScanned,
-		FoldersScanned: scanner.foldersScanned,
-	}
+	eventsChan <- archive
 }
 
 const folderMetaFields = 2
