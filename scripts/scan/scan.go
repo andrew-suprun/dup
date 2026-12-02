@@ -2,8 +2,8 @@ package main
 
 import (
 	"dup/dump"
-	"dup/events"
 	"dup/files"
+	"dup/types"
 	"fmt"
 	"os"
 )
@@ -15,7 +15,7 @@ func main() {
 		for {
 			event := <-eventChan
 			fmt.Println(dump.Dump(event))
-			if _, ok := event.(events.Archive); ok {
+			if _, ok := event.(types.Archive); ok {
 				quit <- struct{}{}
 			}
 		}

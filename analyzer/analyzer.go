@@ -6,93 +6,78 @@ import (
 	"slices"
 )
 
-type Analysis = types.Analysis
-type Move = types.Move
-type Folder = types.Folder
-type Folders = types.Folders
-type File = types.File
-type Files = types.Files
-type Id = string
+type Analyzer struct {
+	originArchive *types.Archive
+	copyArchive   *types.Archive
+	analysis      *types.Analysis
+	tempName      string
+	identical     map[string]struct{}
+}
 
-func Analyze(originArchive *Folder, copyArchive *Folder, tempName string) *Analysis {
-	analysis := &Analysis{}
+func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.Analysis {
+	analyzer := &Analyzer{
+		originArchive: originArchive,
+		copyArchive:   copyArchive,
+		analysis:      &types.Analysis{},
+		identical:     map[string]struct{}{},
+	}
 
-	moveFolders(analysis, originArchive, copyArchive)
-	removeIdentical(originArchive, copyArchive)
-	purge(analysis, originArchive, copyArchive, tempName)
-	tempMove(analysis, originArchive, copyArchive, tempName)
+	analyzer.moveFolders()
+
+	analyzer.collectIdentical()
+	analyzer.purge()
 	moveAndCopy(analysis, originArchive, copyArchive)
 
-	return analysis
+	return analyzer.analysis
 }
 
-func moveFolders(analysis *Analysis, originFolder, copyFolder *Folder) {
-	copyById := map[Id]*Folder{}
-	collectFoldersById(copyFolder, copyById)
-	recMoveFolders(analysis, originFolder, copyById)
-}
+func (a Analyzer) moveFolders() {
+	for idx := range a.originArchive.Folders {
+		originFolder := a.originArchive.Folders[idx]
+		if originFolder.Id == "" {
+			continue
+		}
 
-func recMoveFolders(analysis *Analysis, originFolder *Folder, copyById map[Id]*Folder) {
-	if originFolder.Id != "" {
-		if copyFolder, ok := copyById[originFolder.Id]; ok {
-			if originFolder.Id == copyFolder.Id {
-				originPath := filepath.Join(originFolder.Path()[1:]...)
-				copyPath := filepath.Join(copyFolder.Path()[1:]...)
-				if originPath != copyPath {
-					analysis.Move = append(analysis.Move, Move{
-						From: copyPath,
-						To:   originPath,
-					})
-					copyFolder.Move(originFolder.Path()[1:])
-				}
+		copyFolderById := a.copyArchive.FindById(originFolder.Id)
+
+		if copyFolderById != nil && copyFolderById.Path != originFolder.Path {
+			copyFolderByPath := a.copyArchive.FindById(originFolder.Path)
+			if copyFolderByPath != nil {
+				tempPath := filepath.Join(copyFolderByPath.Path, a.tempName)
+				*a.analysis = append(*a.analysis, types.Move{From: copyFolderByPath.Path, To: tempPath})
+				a.copyArchive.MoveFolder(copyFolderByPath, tempPath)
 			}
+			*a.analysis = append(*a.analysis, types.Move{From: copyFolderById.Path, To: originFolder.Path})
+			a.copyArchive.MoveFolder(copyFolderById, originFolder.Path)
+
 		}
 	}
-	for _, originSubfolder := range originFolder.Subfolders {
-		recMoveFolders(analysis, originSubfolder, copyById)
-	}
 }
 
-func collectFoldersById(folder *Folder, byId Folders) {
-	if folder.Id != "" {
-		byId[folder.Id] = folder
-	}
-	for _, subfolder := range folder.Subfolders {
-		collectFoldersById(subfolder, byId)
-	}
-}
+func (a Analyzer) collectIdentical() {
 
-func removeIdentical(originFolder, copyFolder *Folder) {
-	for fileName, originFile := range originFolder.Files {
-		copyFile := copyFolder.Files[fileName]
+	for idx := range a.originArchive.Files {
+		originFile := &a.originArchive.Files[idx]
+		copyFile := a.copyArchive.GetFile(originFile.Path)
 		if copyFile != nil && originFile.Hash == copyFile.Hash && originFile.Size == copyFile.Size && originFile.ModTime.Equal(copyFile.ModTime) {
-			originFile.Remove()
-			copyFile.Remove()
-		}
-	}
-	for folderName, originSubfolder := range originFolder.Subfolders {
-		copySubfolder := copyFolder.Subfolders[folderName]
-		if copySubfolder != nil {
-			removeIdentical(originSubfolder, copySubfolder)
+			a.identical[copyFile.Path] = struct{}{}
 		}
 	}
 }
 
-func purge(analysis *Analysis, originFolder, copyFolder *Folder, tempName string) {
+func (a Analyzer) purge() {
 	originHashes := map[string]int{}
 	copyHashes := map[string]int{}
-	collectHashes(originFolder, originHashes)
-	collectHashes(copyFolder, copyHashes)
-	for hash, copyFiles := range copyHashes {
-		if originFiles, ok := originHashes[hash]; ok {
-			if copyFiles > originFiles {
-				copyHashes[hash] = copyFiles - originFiles
-			} else {
-				delete(copyHashes, hash)
-			}
-		}
+	collectHashes(a.originArchive.Files, originHashes)
+	collectHashes(a.copyArchive.Files, copyHashes)
+	for idx := range a.copyArchive.Files {
+		copyFile := &a.copyArchive.Files[idx]
+		if file.Hash
 	}
-	recPurge(analysis, copyFolder, copyHashes, tempName)
+	for copyFiles > originFiles {
+		copyFiles--
+
+	}
 }
 
 func recPurge(analysis *Analysis, folder *Folder, hashes map[string]int, tempName string) {

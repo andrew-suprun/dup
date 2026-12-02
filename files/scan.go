@@ -2,7 +2,7 @@ package files
 
 import (
 	"crypto/sha256"
-	"dup/events"
+	"dup/types"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -18,7 +18,7 @@ import (
 )
 
 func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
-	archive := events.Archive{Base: base}
+	archive := types.Archive{Base: base}
 	dirFs := os.DirFS(base)
 	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -31,7 +31,7 @@ func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
 			if strings.HasPrefix(d.Name(), "~~~") {
 				return fs.SkipDir
 			}
-			archive.Folders = append(archive.Folders, events.Folder{Path: path, Id: getMeta(path)})
+			archive.Folders = append(archive.Folders, types.Folder{Path: path, Id: getMeta(path)})
 		} else if d.Type().IsRegular() {
 			info, err := d.Info()
 			if err != nil {
@@ -50,7 +50,7 @@ func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
 			if err != nil {
 				return err
 			}
-			archive.Files = append(archive.Files, events.File{
+			archive.Files = append(archive.Files, types.File{
 				Path:    norm.NFC.String(path),
 				Size:    size,
 				ModTime: modTime,

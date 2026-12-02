@@ -1,7 +1,7 @@
 package files
 
 import (
-	"dup/events"
+	"dup/types"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,7 +11,7 @@ import (
 
 const bufSize int64 = 256 * 1024
 
-func CopyFiles(copyCommands []events.CopyCommand, eventChan chan<- any, quitChan <-chan struct{}) {
+func CopyFiles(copyCommands []types.CopyCommand, eventChan chan<- any, quitChan <-chan struct{}) {
 	writers := map[string]*Writer{}
 	wg := &sync.WaitGroup{}
 
@@ -20,7 +20,7 @@ func CopyFiles(copyCommands []events.CopyCommand, eventChan chan<- any, quitChan
 			close(writer.commands)
 		}
 		wg.Wait()
-		eventChan <- events.FilesCopied{}
+		eventChan <- types.FilesCopied{}
 	}()
 
 	// for i := range copyCommands {
