@@ -1,7 +1,6 @@
 package types
 
 import (
-	"strings"
 	"time"
 )
 
@@ -74,22 +73,4 @@ func (archive Archive) GetFile(path string) *File {
 		}
 	}
 	return nil
-}
-
-func (archive Archive) MoveFolder(oldPath, newPath string) {
-	for idx := range archive.Folders {
-		folder := &archive.Folders[idx]
-		if strings.HasPrefix(folder.Path, oldPath) {
-			strings.Replace(folder.Path, oldPath, newPath, 1)
-		}
-	}
-	archive.MoveFile(oldPath, newPath)
-}
-func (archive Archive) MoveFile(oldPath, newPath string) {
-	for idx := range archive.Files {
-		file := &archive.Files[idx]
-		if strings.HasPrefix(file.Path, oldPath) {
-			strings.Replace(file.Path, oldPath, newPath, 1)
-		}
-	}
 }

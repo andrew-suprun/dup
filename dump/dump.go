@@ -131,7 +131,7 @@ func (p *printer) format(val reflect.Value, depth int) {
 		fmt.Fprint(p.writer, "}")
 
 	case reflect.String:
-		fmt.Fprintf(p.writer, "%q", val.String())
+		fmt.Fprintf(p.writer, "%T: %q", val.Type().Name(), val.String())
 
 	default:
 		fmt.Fprintf(p.writer, "%v", val.Interface())
