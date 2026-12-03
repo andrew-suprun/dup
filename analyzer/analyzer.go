@@ -109,11 +109,11 @@ func (a Analyzer) purge() {
 	hashCounts := map[string]int{}
 	for idx := range a.copyArchive.Files {
 		file := &a.copyArchive.Files[idx]
-		hashCounts[file.Path]++
+		hashCounts[file.Hash]++
 	}
 	for idx := range a.originArchive.Files {
 		file := &a.originArchive.Files[idx]
-		hashCounts[file.Path]--
+		hashCounts[file.Hash]--
 	}
 
 	for hash, count := range hashCounts {
@@ -121,8 +121,8 @@ func (a Analyzer) purge() {
 			continue
 		}
 
-		for idx := range a.originArchive.Files {
-			file := &a.originArchive.Files[idx]
+		for idx := range a.copyArchive.Files {
+			file := &a.copyArchive.Files[idx]
 			if file.Hash == hash {
 				*a.analysis = append(*a.analysis, types.PurgeFile(file.Path))
 				a.analyzed[file.Path] = struct{}{}
@@ -140,9 +140,11 @@ mailLoop:
 	for idx := range a.originArchive.Files {
 		originFile := &a.originArchive.Files[idx]
 		copyFileByPath := a.copyArchive.GetFile(originFile.Path)
-		if copyFileByPath != nil && copyFileByPath.Hash != originFile.Hash {
-			*a.analysis = append(*a.analysis, types.MoveToTemp(copyFileByPath.Path))
-			a.tempMove[copyFileByPath.Path] = struct{}{}
+		if copyFileByPath != nil {
+			if _, ok := a.analyzed[copyFileByPath.Path]; !ok {
+				*a.analysis = append(*a.analysis, types.MoveToTemp(copyFileByPath.Path))
+				a.tempMove[copyFileByPath.Path] = struct{}{}
+			}
 		}
 		for copyIdx := range a.copyArchive.Files {
 			copyFile := &a.copyArchive.Files[copyIdx]
