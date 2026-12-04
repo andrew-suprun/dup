@@ -2,6 +2,7 @@ package analyzer
 
 import (
 	"dup/types"
+	"fmt"
 	"strings"
 )
 
@@ -11,7 +12,8 @@ type Analyzer struct {
 	analysis      *types.Analysis
 	tempName      string
 	analyzed      map[string]struct{}
-	tempMove      map[string]struct{}
+	tempFolders   map[*types.Folder]struct{}
+	tempFiles     map[*types.File]struct{}
 }
 
 func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.Analysis {
@@ -20,7 +22,8 @@ func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.An
 		copyArchive:   copyArchive,
 		analysis:      &types.Analysis{},
 		analyzed:      map[string]struct{}{},
-		tempMove:      map[string]struct{}{},
+		tempFolders:   map[*types.Folder]struct{}{},
+		tempFiles:     map[*types.File]struct{}{},
 	}
 
 	analyzer.moveFolders()
@@ -31,6 +34,14 @@ func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.An
 	return analyzer.analysis
 }
 
+func (a Analyzer) folderStr(folder *types.Folder) string {
+	if a.isTempFolder(folder) {
+		return fmt.Sprintf("%s-temp id: %s", folder.Path, folder.Id)
+	} else {
+		return fmt.Sprintf("%s id: %s", folder.Path, folder.Id)
+	}
+}
+
 func (a Analyzer) moveFolders() {
 	for idx := range a.originArchive.Folders {
 		originFolder := a.originArchive.Folders[idx]
@@ -39,60 +50,93 @@ func (a Analyzer) moveFolders() {
 		}
 
 		copyFolderById := a.copyArchive.FindById(originFolder.Id)
-
 		if copyFolderById != nil && copyFolderById.Path != originFolder.Path {
-			copyFolderByPath := a.copyArchive.FindById(originFolder.Path)
-			if copyFolderByPath != nil {
+			copyFolderByPath := a.copyArchive.GetFolder(originFolder.Path)
+			if copyFolderByPath != nil && !a.isTempFolder(copyFolderByPath) {
 				*a.analysis = append(*a.analysis, types.MoveToTemp(copyFolderByPath.Path))
-				a.TempMoveFolder(copyFolderByPath.Path)
+				a.markFolderAsTemp(copyFolderByPath.Path)
 			}
-			if _, ok := a.tempMove[originFolder.Path]; ok {
+			if a.isTempFolder(copyFolderById) {
 				*a.analysis = append(*a.analysis, types.MoveFromTemp{From: copyFolderById.Path, To: originFolder.Path})
+				a.moveTempFolder(copyFolderById.Path, originFolder.Path)
 			} else {
 				*a.analysis = append(*a.analysis, types.Move{From: copyFolderById.Path, To: originFolder.Path})
+				a.moveFolder(copyFolderById.Path, originFolder.Path)
 			}
-			a.MoveFolder(copyFolderById.Path, originFolder.Path)
-
 		}
 	}
 }
 
-func (a Analyzer) MoveFolder(oldPath, newPath string) {
+func (a Analyzer) moveFolder(oldPath, newPath string) {
+	// fmt.Println("# rename from", oldPath, "to", newPath)
 	for idx := range a.copyArchive.Folders {
 		folder := &a.copyArchive.Folders[idx]
-		if strings.HasPrefix(folder.Path, oldPath) {
-			strings.Replace(folder.Path, oldPath, newPath, 1)
+		if strings.HasPrefix(folder.Path, oldPath) && !a.isTempFolder(folder) {
+			folder.Path = strings.Replace(folder.Path, oldPath, newPath, 1)
 		}
 	}
-	a.MoveFile(oldPath, newPath)
+	a.moveFile(oldPath, newPath)
 }
 
-func (a Analyzer) MoveFile(oldPath, newPath string) {
+func (a Analyzer) moveFile(oldPath, newPath string) {
 	for idx := range a.copyArchive.Files {
 		file := &a.copyArchive.Files[idx]
-		if strings.HasPrefix(file.Path, oldPath) {
-			strings.Replace(file.Path, oldPath, newPath, 1)
+		if strings.HasPrefix(file.Path, oldPath) && !a.isTempFile(file) {
+			file.Path = strings.Replace(file.Path, oldPath, newPath, 1)
 		}
 	}
 }
 
-func (a Analyzer) TempMoveFolder(path string) {
+func (a Analyzer) moveTempFolder(oldPath, newPath string) {
+	// fmt.Println("# rename from", oldPath, "to", newPath)
+	for idx := range a.copyArchive.Folders {
+		folder := &a.copyArchive.Folders[idx]
+		if strings.HasPrefix(folder.Path, oldPath) && a.isTempFolder(folder) {
+			folder.Path = strings.Replace(folder.Path, oldPath, newPath, 1)
+			delete(a.tempFolders, folder)
+		}
+	}
+	a.moveTempFile(oldPath, newPath)
+}
+
+func (a Analyzer) moveTempFile(oldPath, newPath string) {
+	for idx := range a.copyArchive.Files {
+		file := &a.copyArchive.Files[idx]
+		if strings.HasPrefix(file.Path, oldPath) && a.isTempFile(file) {
+			file.Path = strings.Replace(file.Path, oldPath, newPath, 1)
+			delete(a.tempFiles, file)
+		}
+	}
+}
+
+func (a Analyzer) markFolderAsTemp(path string) {
+	// fmt.Printf("# mark folder %s as temp\n", path)
 	for idx := range a.copyArchive.Folders {
 		folder := &a.copyArchive.Folders[idx]
 		if strings.HasPrefix(folder.Path, path) {
-			a.tempMove[folder.Path] = struct{}{}
+			a.tempFolders[folder] = struct{}{}
 		}
 	}
-	a.TempMoveFile(path)
+	a.markFileAsTemp(path)
 }
 
-func (a Analyzer) TempMoveFile(path string) {
+func (a Analyzer) markFileAsTemp(path string) {
 	for idx := range a.copyArchive.Files {
 		file := &a.copyArchive.Files[idx]
 		if strings.HasPrefix(file.Path, path) {
-			a.tempMove[file.Path] = struct{}{}
+			a.tempFiles[file] = struct{}{}
 		}
 	}
+}
+
+func (a Analyzer) isTempFolder(folder *types.Folder) bool {
+	_, ok := a.tempFolders[folder]
+	return ok
+}
+
+func (a Analyzer) isTempFile(file *types.File) bool {
+	_, ok := a.tempFiles[file]
+	return ok
 }
 
 func (a Analyzer) collectIdentical() {
@@ -100,7 +144,7 @@ func (a Analyzer) collectIdentical() {
 		originFile := &a.originArchive.Files[idx]
 		copyFile := a.copyArchive.GetFile(originFile.Path)
 		if copyFile != nil && originFile.Hash == copyFile.Hash && originFile.Size == copyFile.Size && originFile.ModTime.Equal(copyFile.ModTime) {
-			a.analyzed[copyFile.Path] = struct{}{}
+			a.setAnalyzed(copyFile.Path)
 		}
 	}
 }
@@ -125,7 +169,7 @@ func (a Analyzer) purge() {
 			file := &a.copyArchive.Files[idx]
 			if file.Hash == hash {
 				*a.analysis = append(*a.analysis, types.PurgeFile(file.Path))
-				a.analyzed[file.Path] = struct{}{}
+				a.setAnalyzed(file.Path)
 				if count--; count == 0 {
 					break
 				}
@@ -140,20 +184,35 @@ mailLoop:
 	for idx := range a.originArchive.Files {
 		originFile := &a.originArchive.Files[idx]
 		copyFileByPath := a.copyArchive.GetFile(originFile.Path)
-		if copyFileByPath != nil {
-			if _, ok := a.analyzed[copyFileByPath.Path]; !ok {
-				*a.analysis = append(*a.analysis, types.MoveToTemp(copyFileByPath.Path))
-				a.tempMove[copyFileByPath.Path] = struct{}{}
-			}
+		if copyFileByPath != nil && !a.isAnalyzed(copyFileByPath.Path) {
+			*a.analysis = append(*a.analysis, types.MoveToTemp(copyFileByPath.Path))
+			// a.tempMove[copyFileByPath.Path] = struct{}{}
 		}
 		for copyIdx := range a.copyArchive.Files {
 			copyFile := &a.copyArchive.Files[copyIdx]
-			if _, ok := a.analyzed[copyFile.Path]; !ok {
+			if !a.isAnalyzed(copyFile.Path) {
 				*a.analysis = append(*a.analysis, types.Move{From: copyFile.Path, To: originFile.Path})
-				a.analyzed[copyFile.Path] = struct{}{}
+				a.setAnalyzed(copyFile.Path)
 				continue mailLoop
 			}
 		}
 		*a.analysis = append(*a.analysis, types.Copy(originFile.Path))
 	}
+}
+
+func (a Analyzer) setAnalyzed(path string) {
+	if a.isAnalyzed(path) {
+		panic("Already analyzed")
+	}
+	a.analyzed[path] = struct{}{}
+}
+
+func (a Analyzer) isAnalyzed(path string) bool {
+	_, ok := a.analyzed[path]
+	if ok {
+		fmt.Println(path, "analyzed")
+	} else {
+		fmt.Println(path, "not analyzed")
+	}
+	return ok
 }

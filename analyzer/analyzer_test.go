@@ -16,6 +16,9 @@ func TestAnalysis(t *testing.T) {
 		Base: "-origin-",
 		Folders: types.Folders{
 			{"a/b/c/d", ""},
+			{"x", "x"},
+			{"y", "y"},
+			{"z", "z"},
 		},
 		Files: types.Files{
 			{"a/b/c/d/e.txt", 1, now, "111"},
@@ -26,6 +29,9 @@ func TestAnalysis(t *testing.T) {
 		Base: "-copy-",
 		Folders: types.Folders{
 			{"a/b/c/d", ""},
+			{"x", "y"},
+			{"y", "z"},
+			{"z", "x"},
 		},
 		Files: types.Files{
 			{"a/b/c/d/e.txt", 1, now, "222"},
@@ -34,7 +40,15 @@ func TestAnalysis(t *testing.T) {
 
 	analysis := Analyze(origin, copy)
 
-	expected := &types.Analysis{}
+	expected := &types.Analysis{
+		types.MoveToTemp("x"),
+		types.Move{"z", "x"},
+		types.MoveToTemp("y"),
+		types.MoveFromTemp{"x", "y"},
+		types.MoveFromTemp{"y", "z"},
+		types.PurgeFile("a/b/c/d/e.txt"),
+		types.Copy("a/b/c/d/e.txt"),
+	}
 
 	if !reflect.DeepEqual(expected, analysis) {
 		fmt.Printf("expected:\n%s\n\ngot:\n%s\n", expected, analysis)
