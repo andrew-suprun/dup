@@ -39,8 +39,12 @@ type FilesCopied struct{}
 
 type FolderIdsSet struct{}
 
+type CleanedUp struct {
+	Base string
+}
+
 type CopyCommand struct {
-	Path      string
+	Origin    *File
 	CopyBases []string
 }
 

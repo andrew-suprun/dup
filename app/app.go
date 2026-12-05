@@ -30,6 +30,7 @@ type App struct {
 type Archive struct {
 	archive *types.Archive
 	moved   bool
+	cleaned bool
 }
 
 func Run() {
@@ -83,7 +84,8 @@ func (app *App) run() {
 		go files.ScanArchive(base, app.events, app.quit)
 	}
 	scanned := map[string]bool{}
-	app.archives[app.bases[0]].moved = true
+	originBase := app.bases[0]
+	app.archives[originBase].moved = true
 mainLoop:
 	for {
 		event := <-app.events
@@ -97,7 +99,7 @@ mainLoop:
 			archive := app.archives[event.Base]
 			archive.archive = event
 			scanned[event.Base] = true
-			originBase := app.bases[0]
+			originBase := originBase
 			if event.Base == originBase {
 				for base := range app.archives {
 					if base != originBase && scanned[base] {
@@ -121,7 +123,7 @@ mainLoop:
 				}
 			}
 			if allMoved {
-				files.CopyFiles(app.copyCommands, app.events, app.quit)
+				files.CopyFiles(originBase, app.copyCommands, app.events, app.quit)
 			}
 
 		case types.FilesCopied:
@@ -129,11 +131,26 @@ mainLoop:
 			for base, archive := range app.archives {
 				archives[base] = archive.archive
 			}
-			go files.SetFolderIds(app.bases[0], archives, app.events, app.quit)
+			go files.SetFolderIds(originBase, archives, app.events, app.quit)
 
 		case types.FolderIdsSet:
-			// TODO remove empty folders
-			break mainLoop
+			for _, base := range app.bases {
+				go files.CleanUp(base, app.events, app.quit)
+			}
+
+		case types.CleanedUp:
+			archive := app.archives[event.Base]
+			archive.cleaned = true
+			allCleaned := true
+			for _, arc := range app.archives {
+				if !arc.moved {
+					allCleaned = false
+					break
+				}
+			}
+			if allCleaned {
+				break mainLoop
+			}
 
 		case error:
 			fmt.Println("ERROR", event)
@@ -158,7 +175,7 @@ func (app *App) analyze(copyBase string) {
 			added := false
 			for cmdIdx := range app.copyCommands {
 				cmd := &app.copyCommands[cmdIdx]
-				if cmd.Path == string(copyCmd) {
+				if cmd.Origin.Path == string(copyCmd.Origin.Path) {
 					cmd.CopyBases = append(cmd.CopyBases, copyBase)
 					added = true
 					break
@@ -166,7 +183,7 @@ func (app *App) analyze(copyBase string) {
 			}
 			if !added {
 				app.copyCommands = append(app.copyCommands, types.CopyCommand{
-					Path:      string(copyCmd),
+					Origin:    copyCmd.Origin,
 					CopyBases: []string{copyBase},
 				})
 			}

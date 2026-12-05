@@ -13,7 +13,7 @@ import (
 
 const bufSize int64 = 256 * 1024
 
-func CopyFiles(copyCommands []types.CopyCommand, eventChan chan<- any, quitChan <-chan struct{}) {
+func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan chan<- any, quitChan <-chan struct{}) {
 	writers := map[string]*Writer{}
 	wg := &sync.WaitGroup{}
 
@@ -27,23 +27,20 @@ func CopyFiles(copyCommands []types.CopyCommand, eventChan chan<- any, quitChan 
 
 	for i := range copyCommands {
 		cmd := &copyCommands[i]
-		origin := cmd.Origin
-		pathSegmets := origin.Path()
-		originPath := filepath.Join(pathSegmets...)
-		filePath := filepath.Join(pathSegmets[1:]...)
+		originPath := filepath.Join(originBase, cmd.Origin.Path)
 		fmt.Println("COPY", originPath)
 		copyWriters := []*Writer{}
 		copyPaths := []string{}
-		for _, dest := range cmd.CopyBases {
-			copyPath := filepath.Join(dest, filePath)
+		for _, copyBase := range cmd.CopyBases {
+			copyPath := filepath.Join(copyBase, cmd.Origin.Path)
 			copyPaths = append(copyPaths, copyPath)
 			fmt.Println("  to", copyPath)
-			writer, _ := writers[dest]
+			writer, _ := writers[copyBase]
 			if writer == nil {
 				writer = &Writer{commands: make(chan any, 16)}
-				writers[dest] = writer
+				writers[copyBase] = writer
 				wg.Add(1)
-				go writer.run(wg, events, quitChan)
+				go writer.run(wg, eventChan, quitChan)
 			}
 			copyWriters = append(copyWriters, writer)
 		}
@@ -55,7 +52,7 @@ func CopyFiles(copyCommands []types.CopyCommand, eventChan chan<- any, quitChan 
 		}
 		sourceFile, err := os.Open(originPath)
 		if err != nil {
-			events <- err
+			eventChan <- err
 		}
 
 		var n int

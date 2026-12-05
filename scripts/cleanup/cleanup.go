@@ -1,71 +1,16 @@
 package main
 
 import (
-	"dup/dump"
+	"dup/files"
 	"fmt"
 	"os"
-	"path/filepath"
 )
 
-type Folder struct {
-	Name     string
-	Children []*Folder
-	Empty    bool
-}
+var events = make(chan any, 2*len(os.Args)-1)
+var quit = make(chan struct{})
 
 func main() {
-	tree := collectStats("/Volumes/SanDisk/Fiction/")
-	markNonEmptyParents(tree)
-	clearEmpty(tree)
-	fmt.Println(dump.Dump(tree))
-}
-
-func collectStats(base string) *Folder {
-	tree := &Folder{Name: base}
-	recCollectStats(base, tree)
-	return tree
-}
-
-func recCollectStats(path string, folder *Folder) {
-	entries, err := os.ReadDir(path)
-	if err != nil {
-		panic(err)
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			child := &Folder{Name: entry.Name(), Empty: true}
-			folder.Children = append(folder.Children, child)
-			recCollectStats(filepath.Join(path, entry.Name()), child)
-		} else if entry.Name() != ".DS_Store" {
-			folder.Empty = false
-		}
-	}
-}
-
-func markNonEmptyParents(folder *Folder) {
-	for _, child := range folder.Children {
-		markNonEmptyParents(child)
-		if !child.Empty {
-			folder.Empty = false
-		}
-	}
-}
-
-func clearEmpty(base *Folder) {
-	recClearEmpty("", base)
-}
-
-func recClearEmpty(path string, folder *Folder) {
-	childPath := filepath.Join(path, folder.Name)
-	if folder.Empty {
-		fmt.Println("Empty", childPath)
-		err := os.RemoveAll(childPath)
-		if err != nil {
-			panic(err)
-		}
-	} else {
-		for _, child := range folder.Children {
-			recClearEmpty(childPath, child)
-		}
-	}
+	files.CleanUp(os.Args[1], events, quit)
+	event := <-events
+	fmt.Printf("%T: %#v\n", event, event)
 }

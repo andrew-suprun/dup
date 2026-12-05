@@ -31,7 +31,19 @@ func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
 			if strings.HasPrefix(d.Name(), "~~~") {
 				return fs.SkipDir
 			}
-			archive.Folders = append(archive.Folders, types.Folder{Path: path, Id: getMeta(path)})
+
+			id := ""
+			meta := getMeta(path)
+			record := strings.Split(meta, ",")
+			if len(record) == folderMetaFields {
+				version := record[0]
+				if version == folderMetaVersion {
+					id = record[1]
+				}
+			}
+
+			archive.Folders = append(archive.Folders, types.Folder{Path: path, Id: id})
+
 		} else if d.Type().IsRegular() {
 			info, err := d.Info()
 			if err != nil {
@@ -94,9 +106,6 @@ func hashFile(path string, info fs.FileInfo) (string, error) {
 	buf := make([]byte, bufSize)
 	binary.LittleEndian.PutUint64(buf, uint64(info.Size()))
 	hash.Write(buf[:8])
-
-	buf, _ = info.ModTime().UTC().Round(time.Second).MarshalBinary()
-	hash.Write(buf)
 
 	file, err := os.Open(path)
 	if err != nil {

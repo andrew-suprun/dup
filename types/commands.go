@@ -21,7 +21,9 @@ type Move struct {
 	From, To string
 }
 
-type Copy string
+type Copy struct {
+	Origin *File
+}
 
 func (a Analysis) String() string {
 	buf := &bytes.Buffer{}
@@ -36,7 +38,7 @@ func (a Analysis) String() string {
 		case Move:
 			fmt.Fprintf(buf, "Move From:      %q To %q\n", cmd.From, cmd.To)
 		case Copy:
-			fmt.Fprintf(buf, "Copy:           %q\n", cmd)
+			fmt.Fprintf(buf, "Copy:           %q\n", cmd.Origin.Path)
 		default:
 			panic("UNKNOWN COMMAND")
 		}
