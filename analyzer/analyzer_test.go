@@ -22,6 +22,9 @@ func TestAnalysis(t *testing.T) {
 		},
 		Files: types.Files{
 			{"a/b/c/d/e.txt", 1, now, "111"},
+			{"x/xx", 1, now, "xxx"},
+			{"y/yy", 1, now, "yyy"},
+			{"z/zz", 1, now, "zzz"},
 		},
 	}
 
@@ -35,6 +38,9 @@ func TestAnalysis(t *testing.T) {
 		},
 		Files: types.Files{
 			{"a/b/c/d/e.txt", 1, now, "222"},
+			{"z/xx", 1, now, "xxx"},
+			{"x/yy", 1, now, "yyy"},
+			{"y/zz", 1, now, "zzz"},
 		},
 	}
 
@@ -51,7 +57,7 @@ func TestAnalysis(t *testing.T) {
 	}
 
 	if !reflect.DeepEqual(expected, analysis) {
-		fmt.Printf("expected:\n%s\n\ngot:\n%s\n", expected, analysis)
+		fmt.Printf("\n----\nexpected:\n%s\n\ngot:\n%s\n", expected, analysis)
 		t.FailNow()
 	}
 }
