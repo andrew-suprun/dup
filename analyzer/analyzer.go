@@ -26,7 +26,6 @@ func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.An
 		analyzed:      map[*types.File]struct{}{},
 	}
 
-	fmt.Print(a.toString(originArchive))
 	for idx := range a.originArchive.Folders {
 		originFolder := a.originArchive.Folders[idx]
 		if originFolder.Id == "" {
@@ -52,25 +51,20 @@ func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.An
 
 	for originIdx := range a.originArchive.Files {
 		originFile := &a.originArchive.Files[originIdx]
-		fmt.Println("origin", originFile.Path, originFile.Hash)
 
 		var selectedCopyFile *types.File
 		for copyIdx := range a.copyArchive.Files {
 			copyFile := &a.copyArchive.Files[copyIdx]
-			fmt.Println("copy", copyFile.Path, copyFile.Hash, a.isAnalyzed(copyFile))
 			if copyFile.Hash == originFile.Hash && !a.isAnalyzed(copyFile) {
 				if copyFile.Path == originFile.Path {
 					selectedCopyFile = copyFile
-					fmt.Println("selected.1", selectedCopyFile.Path, selectedCopyFile.Hash)
 					break
 				} else if selectedCopyFile == nil {
 					selectedCopyFile = copyFile
-					fmt.Println("selected.2", selectedCopyFile.Path, selectedCopyFile.Hash)
 				}
 			}
 		}
 		if selectedCopyFile != nil {
-			fmt.Println("selected", selectedCopyFile.Path, selectedCopyFile.Hash)
 			a.setAnalyzed(originFile)
 			a.setAnalyzed(selectedCopyFile)
 			if selectedCopyFile.Path != originFile.Path {
@@ -96,11 +90,12 @@ func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.An
 		}
 	}
 
+	fmt.Println(a.toString(originArchive))
+	fmt.Println(a.toString(copyArchive))
 	return a.analysis
 }
 
 func (a Analyzer) moveFolder(oldPath, newPath string) {
-	// fmt.Println("# rename from", oldPath, "to", newPath)
 	for idx := range a.copyArchive.Folders {
 		folder := &a.copyArchive.Folders[idx]
 		if strings.HasPrefix(folder.Path, oldPath) && !a.isTempFolder(folder) {
@@ -120,7 +115,6 @@ func (a Analyzer) moveFile(oldPath, newPath string) {
 }
 
 func (a Analyzer) moveTempFolder(oldPath, newPath string) {
-	// fmt.Println("# rename from", oldPath, "to", newPath)
 	for idx := range a.copyArchive.Folders {
 		folder := &a.copyArchive.Folders[idx]
 		if strings.HasPrefix(folder.Path, oldPath) && a.isTempFolder(folder) {
@@ -142,7 +136,6 @@ func (a Analyzer) moveTempFile(oldPath, newPath string) {
 }
 
 func (a Analyzer) markFolderAsTemp(path string) {
-	// fmt.Printf("# mark folder %s as temp\n", path)
 	for idx := range a.copyArchive.Folders {
 		folder := &a.copyArchive.Folders[idx]
 		if strings.HasPrefix(folder.Path, path) {
@@ -175,7 +168,6 @@ func (a Analyzer) setAnalyzed(file *types.File) {
 	if a.isAnalyzed(file) {
 		panic("Already analyzed")
 	}
-	fmt.Println("set analyzed", file.Path, file.Hash)
 	a.analyzed[file] = struct{}{}
 }
 
