@@ -18,7 +18,7 @@ import (
 )
 
 func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
-	archive := types.Archive{Base: base}
+	archive := &types.Archive{Base: base}
 	dirFs := os.DirFS(base)
 	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -56,6 +56,12 @@ func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
 				ModTime: modTime,
 				Hash:    hash,
 			})
+			if len(archive.Files)%100 == 0 {
+				eventsChan <- types.FilesScanned{
+					Base:    base,
+					Scanned: len(archive.Files),
+				}
+			}
 		}
 		return nil
 	})

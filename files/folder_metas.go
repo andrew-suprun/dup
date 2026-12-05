@@ -1,39 +1,37 @@
 package files
 
-// func SetFolderIds(originBase string, archives map[string]*types.Folder, events chan<- any, quit <-chan struct{}) {
-// 	defer func() {
-// 		events <- types.FolderIdsSet{}
-// 	}()
-// 	recSetFolderIds(originBase, archives, quit)
-// }
+import (
+	"crypto/rand"
+	"dup/types"
+	"fmt"
+)
 
-// func recSetFolderIds(originBase string, folders map[string]*types.Folder, quit <-chan struct{}) {
-// 	originFolder := folders[originBase]
+func SetFolderIds(originBase string, archives map[string]*types.Archive, events chan<- any, quit <-chan struct{}) {
+	defer func() {
+		events <- types.FolderIdsSet{}
+	}()
+	originFolder := archives[originBase]
+	for originIdx := range originFolder.Folders {
+		if shouldQuit(quit) {
+			return
+		}
+		originFolder := &originFolder.Folders[originIdx]
 
-// 	if originFolder.Id == "" {
-// 		originFolder.Id = rand.Text()
-// 		path := filepath.Join(originFolder.Path()...)
-// 		setMeta(path, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
-// 	}
+		if originFolder.Id == "" {
+			originFolder.Id = rand.Text()
+			setMeta(originFolder.Path, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
+		}
 
-// 	for base, folder := range folders {
-// 		if base != originBase && (folder == nil || originFolder.Id != folder.Id) {
-// 			segments := originFolder.Path()
-// 			segments[0] = base
-// 			path := filepath.Join(segments...)
-// 			setMeta(path, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
-// 		}
-// 	}
-
-// 	for name := range originFolder.Subfolders {
-// 		subfolders := map[string]*types.Folder{}
-// 		for base, folder := range folders {
-// 			if folder != nil {
-// 				subfolders[base] = folder.Subfolders[name]
-// 			} else {
-// 				subfolders[base] = nil
-// 			}
-// 		}
-// 		recSetFolderIds(originBase, subfolders, quit)
-// 	}
-// }
+		for base, archive := range archives {
+			if base == originBase {
+				continue
+			}
+			for copyIdx := range archive.Folders {
+				copyFolder := &archive.Folders[copyIdx]
+				if originFolder.Path == copyFolder.Path && copyFolder.Id != originFolder.Id {
+					setMeta(copyFolder.Path, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
+				}
+			}
+		}
+	}
+}

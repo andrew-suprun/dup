@@ -4,7 +4,6 @@ import (
 	"dup/analyzer"
 	"dup/files"
 	"dup/types"
-	"strings"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -18,8 +17,9 @@ import (
 )
 
 type App struct {
-	originBase   string
+	bases        []string
 	purgeFolder  string
+	tempFolder   string
 	events       chan any
 	quit         chan struct{}
 	archives     map[string]*Archive
@@ -28,9 +28,8 @@ type App struct {
 }
 
 type Archive struct {
-	meta     *types.Folder
-	analysis *analyzer.Analysis
-	moved    bool
+	archive *types.Archive
+	moved   bool
 }
 
 func Run() {
@@ -52,14 +51,16 @@ func Run() {
 		log.SetOutput(io.Discard)
 	}
 
+	now := time.Now()
 	app := &App{
-		purgeFolder: time.Now().Format("~~~060102-150405~~~"),
+		purgeFolder: now.Format("~~~purge:060102-150405~~~"),
+		tempFolder:  now.Format("~~~temp:060102-150405~~~"),
 		events:      make(chan any, 2*len(os.Args)-1),
 		quit:        make(chan struct{}),
 		archives:    map[string]*Archive{},
 	}
 
-	for idx, path := range os.Args[1:] {
+	for _, path := range os.Args[1:] {
 		err := os.MkdirAll(path, 0755)
 		if err != nil {
 			log.Printf("Failed to scan archives: %v\n", err)
@@ -70,9 +71,7 @@ func Run() {
 			log.Printf("Failed to read base: %q: %v\n", path, err)
 			panic(err)
 		}
-		if idx == 0 {
-			app.originBase = base
-		}
+		app.bases = append(app.bases, base)
 		app.archives[base] = &Archive{}
 	}
 
@@ -84,28 +83,29 @@ func (app *App) run() {
 		go files.ScanArchive(base, app.events, app.quit)
 	}
 	scanned := map[string]bool{}
-	app.archives[app.originBase].moved = true
+	app.archives[app.bases[0]].moved = true
 mainLoop:
 	for {
 		event := <-app.events
 		// fmt.Printf("Event: %T\n", event)
 		// fmt.Printf("Event: %T %s\n", event, dump.Dump(event))
 		switch event := event.(type) {
-		case types.FolderScanned:
+		case types.FilesScanned:
 			// fmt.Printf("files: %d | folders: %d | pending: %d\n", event.FilesScanned, event.FoldersScanned, event.FoldersToScan)
 			// TODO UI
-		case types.ArchiveScanned:
+		case *types.Archive:
 			archive := app.archives[event.Base]
-			archive.meta = event.Archive
+			archive.archive = event
 			scanned[event.Base] = true
-			if event.Base == app.originBase {
+			originBase := app.bases[0]
+			if event.Base == originBase {
 				for base := range app.archives {
-					if base != app.originBase && scanned[base] {
+					if base != originBase && scanned[base] {
 						app.analyze(base)
 					}
 				}
 			} else {
-				if s, ok := scanned[app.originBase]; s && ok {
+				if s, ok := scanned[originBase]; s && ok {
 					app.analyze(event.Base)
 				}
 			}
@@ -125,11 +125,11 @@ mainLoop:
 			}
 
 		case types.FilesCopied:
-			metas := map[string]*types.Folder{}
+			archives := map[string]*types.Archive{}
 			for base, archive := range app.archives {
-				metas[base] = archive.meta
+				archives[base] = archive.archive
 			}
-			go files.SetFolderIds(app.originBase, metas, app.events, app.quit)
+			go files.SetFolderIds(app.bases[0], archives, app.events, app.quit)
 
 		case types.FolderIdsSet:
 			// TODO remove empty folders
@@ -150,28 +150,30 @@ mainLoop:
 }
 
 func (app *App) analyze(copyBase string) {
-	originArchive := app.archives[app.originBase]
+	originArchive := app.archives[app.bases[0]]
 	copyArchive := app.archives[copyBase]
-	copyArchive.analysis = analyzer.Analyze(originArchive.meta.Clone(), copyArchive.meta.Clone(), app.purgeFolder)
-	for _, path := range copyArchive.analysis.Copy {
-		originFile := originArchive.meta.FindByPath(strings.Split(path, "/"))
-		added := false
-		for cmdIdx := range app.copyCommands {
-			cmd := &app.copyCommands[cmdIdx]
-			if cmd.Origin == originFile {
-				cmd.CopyBases = append(cmd.CopyBases, copyBase)
-				added = true
-				break
+	analysis := analyzer.Analyze(originArchive.archive, copyArchive.archive)
+	for _, analysisCmd := range *analysis {
+		if copyCmd, ok := analysisCmd.(types.Copy); ok {
+			added := false
+			for cmdIdx := range app.copyCommands {
+				cmd := &app.copyCommands[cmdIdx]
+				if cmd.Path == string(copyCmd) {
+					cmd.CopyBases = append(cmd.CopyBases, copyBase)
+					added = true
+					break
+				}
+			}
+			if !added {
+				app.copyCommands = append(app.copyCommands, types.CopyCommand{
+					Path:      string(copyCmd),
+					CopyBases: []string{copyBase},
+				})
 			}
 		}
-		if !added {
-			app.copyCommands = append(app.copyCommands, types.CopyCommand{
-				Origin:    originFile,
-				CopyBases: []string{copyBase},
-			})
-		}
 	}
-	go files.MoveFiles(copyBase, copyArchive.analysis.Move, app.events, app.quit)
+
+	go files.MoveFiles(copyBase, analysis, app.events, app.quit, app.tempFolder, app.purgeFolder)
 }
 
 func AbsPath(path string) (string, error) {

@@ -26,10 +26,9 @@ type File struct {
 
 type Files []File
 
-type FolderScanned struct {
-	Base           string
-	FilesScanned   int
-	FoldersScanned int
+type FilesScanned struct {
+	Base    string
+	Scanned int
 }
 
 type FilesMoved struct {
@@ -41,7 +40,7 @@ type FilesCopied struct{}
 type FolderIdsSet struct{}
 
 type CopyCommand struct {
-	Origin    *File
+	Path      string
 	CopyBases []string
 }
 
