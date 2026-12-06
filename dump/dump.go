@@ -1,7 +1,6 @@
 package dump
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"reflect"
@@ -11,16 +10,16 @@ import (
 )
 
 func Dump(v interface{}) string {
-	buf := bytes.Buffer{}
+	builder := strings.Builder{}
 	p := &printer{
-		writer:   &buf,
+		writer:   &builder,
 		indent:   "  ",
 		visited:  make(map[uintptr]bool),
 		maxDepth: 10,
 	}
 	p.format(reflect.ValueOf(v), 0)
 	fmt.Fprintln(p.writer)
-	return buf.String()
+	return builder.String()
 }
 
 type printer struct {

@@ -1,7 +1,6 @@
 package analyzer
 
 import (
-	"bytes"
 	"dup/types"
 	"fmt"
 	"strings"
@@ -177,29 +176,29 @@ func (a Analyzer) isAnalyzed(file *types.File) bool {
 }
 
 func (a Analyzer) toString(archive *types.Archive) string {
-	buf := &bytes.Buffer{}
-	fmt.Fprintf(buf, "Archive: %s\nFolders:\n", archive.Base)
+	builder := &strings.Builder{}
+	fmt.Fprintf(builder, "Archive: %s\nFolders:\n", archive.Base)
 	for idx := range archive.Folders {
 		folder := &archive.Folders[idx]
-		fmt.Fprintf(buf, "  %s", folder.Path)
+		fmt.Fprintf(builder, "  %s", folder.Path)
 
 		if a.isTempFolder(folder) {
-			fmt.Fprint(buf, "/t")
+			fmt.Fprint(builder, "/t")
 		}
-		fmt.Fprintf(buf, ": %s\n", folder.Id)
+		fmt.Fprintf(builder, ": %s\n", folder.Id)
 	}
-	fmt.Fprintln(buf, "Files:")
+	fmt.Fprintln(builder, "Files:")
 	for idx := range archive.Files {
 		file := &archive.Files[idx]
-		fmt.Fprintf(buf, "  %s", file.Path)
+		fmt.Fprintf(builder, "  %s", file.Path)
 
 		if a.isTempFile(file) {
-			fmt.Fprint(buf, " :t")
+			fmt.Fprint(builder, " :t")
 		}
 		if a.isAnalyzed(file) {
-			fmt.Fprint(buf, " :a")
+			fmt.Fprint(builder, " :a")
 		}
-		fmt.Fprintf(buf, ": %s\n", file.Hash)
+		fmt.Fprintf(builder, ": %s\n", file.Hash)
 	}
-	return buf.String()
+	return builder.String()
 }

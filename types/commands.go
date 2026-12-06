@@ -1,8 +1,8 @@
 package types
 
 import (
-	"bytes"
 	"fmt"
+	"strings"
 )
 
 type Analysis []FileCommand
@@ -26,22 +26,22 @@ type Copy struct {
 }
 
 func (a Analysis) String() string {
-	buf := &bytes.Buffer{}
+	builder := &strings.Builder{}
 	for _, command := range a {
 		switch cmd := command.(type) {
 		case PurgeFile:
-			fmt.Fprintf(buf, "Purge File:     %q\n", cmd)
+			fmt.Fprintf(builder, "Purge File:     %q\n", cmd)
 		case MoveToTemp:
-			fmt.Fprintf(buf, "Move To Temp:   %q\n", cmd)
+			fmt.Fprintf(builder, "Move To Temp:   %q\n", cmd)
 		case MoveFromTemp:
-			fmt.Fprintf(buf, "Move From Temp: %q To %q\n", cmd.From, cmd.To)
+			fmt.Fprintf(builder, "Move From Temp: %q To %q\n", cmd.From, cmd.To)
 		case Move:
-			fmt.Fprintf(buf, "Move From:      %q To %q\n", cmd.From, cmd.To)
+			fmt.Fprintf(builder, "Move From:      %q To %q\n", cmd.From, cmd.To)
 		case Copy:
-			fmt.Fprintf(buf, "Copy:           %q\n", cmd.Origin.Path)
+			fmt.Fprintf(builder, "Copy:           %q\n", cmd.Origin.Path)
 		default:
 			panic("UNKNOWN COMMAND")
 		}
 	}
-	return buf.String()
+	return builder.String()
 }
