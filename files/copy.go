@@ -3,8 +3,8 @@ package files
 import (
 	"dup/types"
 	"errors"
-	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -28,13 +28,13 @@ func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan ch
 	for i := range copyCommands {
 		cmd := &copyCommands[i]
 		originPath := filepath.Join(originBase, cmd.Origin.Path)
-		fmt.Println("COPY", originPath)
+		log.Println("COPY", originPath)
 		copyWriters := []*Writer{}
 		copyPaths := []string{}
 		for _, copyBase := range cmd.CopyBases {
 			copyPath := filepath.Join(copyBase, cmd.Origin.Path)
 			copyPaths = append(copyPaths, copyPath)
-			fmt.Println("  to", copyPath)
+			log.Println("  to", copyPath)
 			writer, _ := writers[copyBase]
 			if writer == nil {
 				writer = &Writer{commands: make(chan any, 16)}

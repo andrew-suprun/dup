@@ -16,7 +16,7 @@ func CleanUp(base string, events chan<- any, quit <-chan struct{}) {
 	tree := collectStats(base, quit)
 	markNonEmptyParents(tree)
 	clearEmpty(tree, quit)
-	// fmt.Println(dump.Dump(tree))
+	// log.Println(dump.Dump(tree))
 	events <- types.CleanedUp{Base: base}
 }
 
@@ -64,7 +64,7 @@ func recClearEmpty(path string, folder *Folder, quit <-chan struct{}) {
 	}
 	childPath := filepath.Join(path, folder.Name)
 	if folder.Empty {
-		// fmt.Println("Empty", childPath)
+		// log.Println("Empty", childPath)
 		err := os.RemoveAll(childPath)
 		if err != nil {
 			return

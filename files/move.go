@@ -2,12 +2,13 @@ package files
 
 import (
 	"dup/types"
-	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 )
 
 func MoveFiles(base string, cmds *types.Analysis, events chan<- any, quit <-chan struct{}, tempFolder, purgeFolder string) {
+	log.Println("Move files")
 mainLoop:
 	for _, cmd := range *cmds {
 		if shouldQuit(quit) {
@@ -35,13 +36,14 @@ mainLoop:
 		if err := move(from, to); err != nil {
 			events <- err
 		}
-
 	}
+	log.Println("Move files done.1")
 	events <- types.FilesMoved{Base: base}
+	log.Println("Move files done.2")
 }
 
 func move(from, to string) error {
-	fmt.Printf("MOVE from %q\n       to %q\n\n", from, to)
+	log.Printf("MOVE from %q\n       to %q\n\n", from, to)
 	if filepath.Dir(from) != filepath.Dir(to) {
 		err := os.MkdirAll(filepath.Dir(to), 0755)
 		if err != nil {
