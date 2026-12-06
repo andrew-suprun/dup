@@ -90,8 +90,8 @@ func Analyze(originArchive *types.Archive, copyArchive *types.Archive) *types.An
 		}
 	}
 
-	fmt.Println(a.toString(originArchive))
-	fmt.Println(a.toString(copyArchive))
+	// fmt.Println(a.toString(originArchive))
+	// fmt.Println(a.toString(copyArchive))
 	return a.analysis
 }
 

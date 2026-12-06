@@ -45,6 +45,9 @@ func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
 			archive.Folders = append(archive.Folders, types.Folder{Path: path, Id: id})
 
 		} else if d.Type().IsRegular() {
+			if d.Name() == ".DS_Store" {
+				return nil
+			}
 			info, err := d.Info()
 			if err != nil {
 				return err
