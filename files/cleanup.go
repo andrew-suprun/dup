@@ -32,7 +32,7 @@ func recCollectStats(path string, folder *Folder, quit <-chan struct{}) {
 	}
 	entries, err := os.ReadDir(path)
 	if err != nil {
-		panic(err)
+		return
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -67,7 +67,7 @@ func recClearEmpty(path string, folder *Folder, quit <-chan struct{}) {
 		// fmt.Println("Empty", childPath)
 		err := os.RemoveAll(childPath)
 		if err != nil {
-			panic(err)
+			return
 		}
 	} else {
 		for _, child := range folder.Children {
