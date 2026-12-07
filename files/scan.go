@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -23,7 +22,6 @@ func ScanArchive(base string, eventsChan chan<- any, lc *lifecycle.Lifecycle) {
 	archive := &types.Archive{Base: base}
 	dirFs := os.DirFS(base)
 	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
-		log.Println("scan", path)
 		time.Sleep(20 * time.Millisecond)
 		if err != nil {
 			return err
