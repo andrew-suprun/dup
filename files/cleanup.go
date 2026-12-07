@@ -2,15 +2,14 @@ package files
 
 import (
 	"dup/lifecycle"
-	"dup/types"
 	"os"
 	"path/filepath"
 )
 
-type Folder struct {
-	Name     string
-	Children []*Folder
-	Empty    bool
+type folderMeta struct {
+	name     string
+	children []*folderMeta
+	empty    bool
 }
 
 func CleanUp(base string, events chan<- any, lc *lifecycle.Lifecycle) {
@@ -24,16 +23,16 @@ func CleanUp(base string, events chan<- any, lc *lifecycle.Lifecycle) {
 	markNonEmptyParents(tree)
 	clearEmpty(tree, lc)
 	// log.Println(dump.Dump(tree))
-	events <- types.CleanedUp{Base: base}
+	events <- CleanedUp{Base: base}
 }
 
-func collectStats(base string, lc *lifecycle.Lifecycle) *Folder {
-	tree := &Folder{Name: base}
+func collectStats(base string, lc *lifecycle.Lifecycle) *folderMeta {
+	tree := &folderMeta{name: base}
 	recCollectStats(base, tree, lc)
 	return tree
 }
 
-func recCollectStats(path string, folder *Folder, lc *lifecycle.Lifecycle) {
+func recCollectStats(path string, folder *folderMeta, lc *lifecycle.Lifecycle) {
 	if lc.ShoudStop() {
 		return
 	}
@@ -43,41 +42,41 @@ func recCollectStats(path string, folder *Folder, lc *lifecycle.Lifecycle) {
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {
-			child := &Folder{Name: entry.Name(), Empty: true}
-			folder.Children = append(folder.Children, child)
+			child := &folderMeta{name: entry.Name(), empty: true}
+			folder.children = append(folder.children, child)
 			recCollectStats(filepath.Join(path, entry.Name()), child, lc)
 		} else if entry.Name() != ".DS_Store" {
-			folder.Empty = false
+			folder.empty = false
 		}
 	}
 }
 
-func markNonEmptyParents(folder *Folder) {
-	for _, child := range folder.Children {
+func markNonEmptyParents(folder *folderMeta) {
+	for _, child := range folder.children {
 		markNonEmptyParents(child)
-		if !child.Empty {
-			folder.Empty = false
+		if !child.empty {
+			folder.empty = false
 		}
 	}
 }
 
-func clearEmpty(base *Folder, lc *lifecycle.Lifecycle) {
+func clearEmpty(base *folderMeta, lc *lifecycle.Lifecycle) {
 	recClearEmpty("", base, lc)
 }
 
-func recClearEmpty(path string, folder *Folder, lc *lifecycle.Lifecycle) {
+func recClearEmpty(path string, folder *folderMeta, lc *lifecycle.Lifecycle) {
 	if lc.ShoudStop() {
 		return
 	}
-	childPath := filepath.Join(path, folder.Name)
-	if folder.Empty {
+	childPath := filepath.Join(path, folder.name)
+	if folder.empty {
 		// log.Println("Empty", childPath)
 		err := os.RemoveAll(childPath)
 		if err != nil {
 			return
 		}
 	} else {
-		for _, child := range folder.Children {
+		for _, child := range folder.children {
 			recClearEmpty(childPath, child, lc)
 		}
 	}

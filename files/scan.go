@@ -2,8 +2,6 @@ package files
 
 import (
 	"crypto/sha256"
-	"dup/lifecycle"
-	"dup/types"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
@@ -18,15 +16,22 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-func ScanArchive(base string, eventsChan chan<- any, lc *lifecycle.Lifecycle) {
-	archive := &types.Archive{Base: base}
+func ScanArchive(base string, link Link) {
+	archive := &Archive{Base: base}
+
+	link.Started()
+
+	defer func() {
+		link.Send(archive)
+		link.Finished()
+	}()
+
 	dirFs := os.DirFS(base)
 	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
-		time.Sleep(20 * time.Millisecond)
 		if err != nil {
 			return err
 		}
-		if lc.ShoudStop() {
+		if link.ShoudStop() {
 			return fs.SkipAll
 		}
 		if d.IsDir() {
@@ -44,7 +49,7 @@ func ScanArchive(base string, eventsChan chan<- any, lc *lifecycle.Lifecycle) {
 				}
 			}
 
-			archive.Folders = append(archive.Folders, types.Folder{Path: path, Id: id})
+			archive.Folders = append(archive.Folders, Folder{Path: path, Id: id})
 
 		} else if d.Type().IsRegular() {
 			if d.Name() == ".DS_Store" {
@@ -67,23 +72,18 @@ func ScanArchive(base string, eventsChan chan<- any, lc *lifecycle.Lifecycle) {
 			if err != nil {
 				return err
 			}
-			archive.Files = append(archive.Files, types.File{
+			archive.Files = append(archive.Files, File{
 				Path:    norm.NFC.String(path),
 				Size:    size,
 				ModTime: modTime,
 				Hash:    hash,
 			})
 			if len(archive.Files)%100 == 0 {
-				eventsChan <- types.FilesScanned{
-					Base:    base,
-					Scanned: len(archive.Files),
-				}
+				link.Send(FilesScanned{Base: base, Scanned: len(archive.Files)})
 			}
 		}
 		return nil
 	})
-
-	eventsChan <- archive
 }
 
 const folderMetaFields = 2

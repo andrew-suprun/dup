@@ -22,7 +22,33 @@ func (m model) View() string {
 	if s.screenWidth < 80 || s.screenHeight < 24 {
 		return s.renderTooSmall()
 	}
+
+	switch s.appState {
+	case scanning:
+		s.renderScanning()
+	case scanned:
+		s.renderScanned()
+	}
+
 	return s.builder.String()
+}
+
+func (s *state) renderScanning() {
+	s.setStyle(styleFile)
+	for idx, base := range s.bases {
+		s.textf("%s: scanned: %d", base, s.filesScanned[idx])
+		s.newLine()
+	}
+	for range s.screenHeight - len(s.bases) - 1 {
+		s.newLine()
+	}
+}
+
+func (s *state) renderScanned() {
+	s.text("all scanned")
+	for range s.screenHeight - 1 {
+		s.newLine()
+	}
 }
 
 func (s *state) reset() {
@@ -58,6 +84,11 @@ func (s *state) text(texts ...string) {
 		s.x += len(runes)
 		s.builder.WriteString(s.style.Render(text))
 	}
+}
+
+func (s *state) textf(format string, v ...any) {
+	text := fmt.Sprintf(format, v...)
+	s.text(text)
 }
 
 func (s *state) newLine() {

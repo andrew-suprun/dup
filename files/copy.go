@@ -1,8 +1,6 @@
 package files
 
 import (
-	"dup/lifecycle"
-	"dup/types"
 	"errors"
 	"io"
 	"log"
@@ -13,12 +11,8 @@ import (
 
 const bufSize int64 = 256 * 1024
 
-func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan chan<- any, lc *lifecycle.Lifecycle) {
-	lc.Started()
-
-	defer func() {
-		lc.Done()
-	}()
+func CopyFiles(originBase string, copyCommands []Copy, link Link) {
+	link.Started()
 
 	writers := map[string]*Writer{}
 
@@ -26,11 +20,12 @@ func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan ch
 		for _, writer := range writers {
 			close(writer.commands)
 		}
-		eventChan <- types.FilesCopied{}
+		link.Send(FilesCopied{})
+		link.Finished()
 	}()
 
 	for i := range copyCommands {
-		if lc.ShoudStop() {
+		if link.ShoudStop() {
 			return
 		}
 		cmd := &copyCommands[i]
@@ -46,7 +41,7 @@ func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan ch
 			if writer == nil {
 				writer = &Writer{commands: make(chan any, 16)}
 				writers[copyBase] = writer
-				go writer.run(eventChan, lc)
+				go writer.run(copyBase, link)
 			}
 			copyWriters = append(copyWriters, writer)
 		}
@@ -55,11 +50,12 @@ func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan ch
 		}
 		sourceFile, err := os.Open(originPath)
 		if err != nil {
-			eventChan <- err
+			link.Send(Error{Err: err})
+			return
 		}
 
 		var n int
-		for !lc.ShoudStop() {
+		for !link.ShoudStop() {
 			buf := make([]byte, bufSize)
 			n, err = sourceFile.Read(buf)
 			if err != nil {
@@ -99,21 +95,22 @@ type CloseFile struct {
 }
 type RemoveFile struct{}
 
-func (writer Writer) run(events chan<- any, lc *lifecycle.Lifecycle) {
-	lc.Started()
-
-	defer func() {
-		lc.Done()
-	}()
+func (writer Writer) run(base string, link Link) {
+	link.Started()
+	defer link.Finished()
 
 	var err error
+
+	defer func() {
+		if writer.file != nil && (err != nil || link.ShoudStop()) {
+			os.Remove(writer.fullPath)
+		}
+	}()
+
 	for {
 		select {
 		case cmd, ok := <-writer.commands:
 			if !ok {
-				if writer.file != nil {
-					os.Remove(writer.fullPath)
-				}
 				return
 			}
 			switch cmd := cmd.(type) {
@@ -122,32 +119,37 @@ func (writer Writer) run(events chan<- any, lc *lifecycle.Lifecycle) {
 				dirPath := filepath.Dir(writer.fullPath)
 				err = os.MkdirAll(dirPath, 0755)
 				if err != nil {
-					events <- err
+					link.Send(Error{Base: base, Err: err})
 					return
 				}
 
 				writer.file, err = os.Create(writer.fullPath)
 				if err != nil {
-					events <- err
+					link.Send(Error{Base: base, Err: err})
 				}
 
 			case WriteBuffer:
 				n, writeErr := writer.file.Write(cmd)
 				if writeErr != nil {
-					events <- err
+					link.Send(Error{Base: base, Err: err})
+					return
 				}
 				if n < len(cmd) {
-					events <- err
+					link.Send(Error{Base: base, Err: err})
+					return
 				}
 
 			case CloseFile:
 				writer.file.Close()
-				err := os.Chtimes(writer.fullPath, time.Now(), cmd.modTime)
+				err = os.Chtimes(writer.fullPath, time.Now(), cmd.modTime)
 
-				info, err := os.Stat(writer.fullPath)
+				var info os.FileInfo
+				info, err = os.Stat(writer.fullPath)
 				if err == nil && info.Size() != cmd.size {
 					os.Remove(writer.fullPath)
-					events <- errors.New("Short file")
+					err = errors.New("Short file")
+					link.Send(Error{Base: base, Err: err})
+					return
 				}
 				setFileHash(writer.fullPath, cmd.size, cmd.modTime, cmd.hash)
 				writer.file = nil
@@ -155,13 +157,6 @@ func (writer Writer) run(events chan<- any, lc *lifecycle.Lifecycle) {
 			case RemoveFile:
 				os.Remove(writer.fullPath)
 			}
-		}
-
-		if lc.ShoudStop() {
-			if writer.file != nil {
-				os.Remove(writer.fullPath)
-			}
-			return
 		}
 	}
 }

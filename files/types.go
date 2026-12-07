@@ -1,8 +1,19 @@
-package types
+package files
 
 import (
+	"fmt"
+	"strings"
 	"time"
 )
+
+type Link interface {
+	Started()
+	Finished()
+	ShoudStop() bool
+	Send(event any)
+}
+
+// Events
 
 type Archive struct {
 	Base string
@@ -43,7 +54,30 @@ type CleanedUp struct {
 	Base string
 }
 
-type CopyCommand struct {
+type Error struct {
+	Base string
+	Err  error
+}
+
+// Commands
+
+type Commands []FileCommand
+
+type FileCommand any
+
+type PurgeFile string
+
+type MoveToTemp string
+
+type MoveFromTemp struct {
+	From, To string
+}
+
+type Move struct {
+	From, To string
+}
+
+type Copy struct {
 	Origin    *File
 	CopyBases []string
 }
@@ -76,4 +110,25 @@ func (archive Archive) GetFile(path string) *File {
 		}
 	}
 	return nil
+}
+
+func (a Commands) String() string {
+	builder := &strings.Builder{}
+	for _, command := range a {
+		switch cmd := command.(type) {
+		case PurgeFile:
+			fmt.Fprintf(builder, "Purge File:     %q\n", cmd)
+		case MoveToTemp:
+			fmt.Fprintf(builder, "Move To Temp:   %q\n", cmd)
+		case MoveFromTemp:
+			fmt.Fprintf(builder, "Move From Temp: %q To %q\n", cmd.From, cmd.To)
+		case Move:
+			fmt.Fprintf(builder, "Move From:      %q To %q\n", cmd.From, cmd.To)
+		case Copy:
+			fmt.Fprintf(builder, "Copy:           %q\n", cmd.Origin.Path)
+		default:
+			panic("UNKNOWN COMMAND")
+		}
+	}
+	return builder.String()
 }

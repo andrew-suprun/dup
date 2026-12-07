@@ -1,51 +1,45 @@
 package files
 
 import (
-	"dup/lifecycle"
-	"dup/types"
 	"log"
 	"os"
 	"path/filepath"
 )
 
-func MoveFiles(base string, cmds *types.Analysis, events chan<- any, lc *lifecycle.Lifecycle, tempFolder, purgeFolder string) {
-	lc.Started()
-
-	defer func() {
-		lc.Done()
-	}()
+func MoveFiles(base string, cmds Commands, link Link, tempFolder, purgeFolder string) {
+	link.Started()
+	defer link.Finished()
+	defer link.Send(FilesMoved{Base: base})
 
 mainLoop:
-	for _, cmd := range *cmds {
-		if lc.ShoudStop() {
+	for _, cmd := range cmds {
+		if link.ShoudStop() {
 			return
 		}
 		var from, to string
 		switch cmd := cmd.(type) {
-		case types.PurgeFile:
+		case PurgeFile:
 			from = filepath.Join(base, string(cmd))
 			to = filepath.Join(base, purgeFolder, string(cmd))
-		case types.MoveToTemp:
+		case MoveToTemp:
 			from = filepath.Join(base, string(cmd))
 			to = filepath.Join(base, tempFolder, string(cmd))
-		case types.MoveFromTemp:
+		case MoveFromTemp:
 			from = filepath.Join(base, tempFolder, cmd.From)
 			to = filepath.Join(base, cmd.To)
-		case types.Move:
+		case Move:
 			from = filepath.Join(base, cmd.From)
 			to = filepath.Join(base, cmd.To)
-		case types.Copy:
+		case Copy:
 			continue mainLoop
 		default:
 			panic("UNKNOWN COMMAND")
 		}
 		if err := move(from, to); err != nil {
-			events <- err
+			link.Send(Error{Base: base, Err: err})
+			return
 		}
 	}
-	log.Println("Move files done.1")
-	events <- types.FilesMoved{Base: base}
-	log.Println("Move files done.2")
 }
 
 func move(from, to string) error {

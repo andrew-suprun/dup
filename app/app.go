@@ -36,20 +36,6 @@ type Archive struct {
 }
 
 func Run(uiOutput chan any, uiInput chan any) {
-	logName := os.Getenv("DUP_LOG")
-	if logName != "" {
-		logFile, err := os.Create(logName)
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
-		defer logFile.Close()
-
-		log.SetOutput(logFile)
-		log.SetFlags(log.Lmicroseconds)
-	} else {
-		log.SetOutput(io.Discard)
-	}
 
 	now := time.Now()
 	app := &App{
