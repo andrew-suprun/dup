@@ -1,31 +1,38 @@
 package files
 
 import (
+	"dup/lifecycle"
 	"dup/types"
 	"errors"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 )
 
 const bufSize int64 = 256 * 1024
 
-func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan chan<- any, quitChan <-chan struct{}) {
+func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan chan<- any, lc *lifecycle.Lifecycle) {
+	lc.Started()
+
+	defer func() {
+		lc.Done()
+	}()
+
 	writers := map[string]*Writer{}
-	wg := &sync.WaitGroup{}
 
 	defer func() {
 		for _, writer := range writers {
 			close(writer.commands)
 		}
-		wg.Wait()
 		eventChan <- types.FilesCopied{}
 	}()
 
 	for i := range copyCommands {
+		if lc.ShoudStop() {
+			return
+		}
 		cmd := &copyCommands[i]
 		originPath := filepath.Join(originBase, cmd.Origin.Path)
 		log.Println("COPY", originPath)
@@ -39,13 +46,9 @@ func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan ch
 			if writer == nil {
 				writer = &Writer{commands: make(chan any, 16)}
 				writers[copyBase] = writer
-				wg.Add(1)
-				go writer.run(wg, eventChan, quitChan)
+				go writer.run(eventChan, lc)
 			}
 			copyWriters = append(copyWriters, writer)
-		}
-		if shouldQuit(quitChan) {
-			return
 		}
 		for idx, writer := range copyWriters {
 			writer.commands <- CreateFile(copyPaths[idx])
@@ -56,16 +59,13 @@ func CopyFiles(originBase string, copyCommands []types.CopyCommand, eventChan ch
 		}
 
 		var n int
-		for !shouldQuit(quitChan) {
+		for !lc.ShoudStop() {
 			buf := make([]byte, bufSize)
 			n, err = sourceFile.Read(buf)
 			if err != nil {
 				break
 			}
 			for _, writer := range copyWriters {
-				if shouldQuit(quitChan) {
-					break
-				}
 				writer.commands <- WriteBuffer(buf[:n])
 			}
 		}
@@ -99,9 +99,11 @@ type CloseFile struct {
 }
 type RemoveFile struct{}
 
-func (writer Writer) run(wg *sync.WaitGroup, events chan<- any, quit <-chan struct{}) {
+func (writer Writer) run(events chan<- any, lc *lifecycle.Lifecycle) {
+	lc.Started()
+
 	defer func() {
-		wg.Done()
+		lc.Done()
 	}()
 
 	var err error
@@ -153,21 +155,13 @@ func (writer Writer) run(wg *sync.WaitGroup, events chan<- any, quit <-chan stru
 			case RemoveFile:
 				os.Remove(writer.fullPath)
 			}
+		}
 
-		case <-quit:
+		if lc.ShoudStop() {
 			if writer.file != nil {
 				os.Remove(writer.fullPath)
 			}
 			return
 		}
-	}
-}
-
-func shouldQuit(quit <-chan struct{}) bool {
-	select {
-	case <-quit:
-		return true
-	default:
-		return false
 	}
 }

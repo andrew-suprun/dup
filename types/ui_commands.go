@@ -1,3 +1,3 @@
 package types
 
-type QuitApp struct{}
+type RequestQuit struct{}

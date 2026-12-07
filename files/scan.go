@@ -2,12 +2,14 @@ package files
 
 import (
 	"crypto/sha256"
+	"dup/lifecycle"
 	"dup/types"
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -17,14 +19,16 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-func ScanArchive(base string, eventsChan chan<- any, quitChan <-chan struct{}) {
+func ScanArchive(base string, eventsChan chan<- any, lc *lifecycle.Lifecycle) {
 	archive := &types.Archive{Base: base}
 	dirFs := os.DirFS(base)
 	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
+		log.Println("scan", path)
+		time.Sleep(20 * time.Millisecond)
 		if err != nil {
 			return err
 		}
-		if shouldQuit(quitChan) {
+		if lc.ShoudStop() {
 			return fs.SkipAll
 		}
 		if d.IsDir() {

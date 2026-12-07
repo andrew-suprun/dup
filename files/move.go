@@ -1,17 +1,23 @@
 package files
 
 import (
+	"dup/lifecycle"
 	"dup/types"
 	"log"
 	"os"
 	"path/filepath"
 )
 
-func MoveFiles(base string, cmds *types.Analysis, events chan<- any, quit <-chan struct{}, tempFolder, purgeFolder string) {
-	log.Println("Move files")
+func MoveFiles(base string, cmds *types.Analysis, events chan<- any, lc *lifecycle.Lifecycle, tempFolder, purgeFolder string) {
+	lc.Started()
+
+	defer func() {
+		lc.Done()
+	}()
+
 mainLoop:
 	for _, cmd := range *cmds {
-		if shouldQuit(quit) {
+		if lc.ShoudStop() {
 			return
 		}
 		var from, to string

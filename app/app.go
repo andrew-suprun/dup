@@ -3,6 +3,7 @@ package app
 import (
 	"dup/analyzer"
 	"dup/files"
+	"dup/lifecycle"
 	"dup/types"
 	"io"
 
@@ -20,14 +21,12 @@ type App struct {
 	purgeFolder  string
 	tempFolder   string
 	appEvents    chan any
-	uiEvents     chan any
-	uiCommands   chan any
-	quit         chan struct{}
+	uiInput      chan any
+	uiOutput     chan any
 	archives     map[string]*Archive
 	copyCommands []types.CopyCommand
 	scanned      map[string]bool
-	done         bool
-	err          error
+	lc           *lifecycle.Lifecycle
 }
 
 type Archive struct {
@@ -36,7 +35,7 @@ type Archive struct {
 	cleaned bool
 }
 
-func Run(uiCommands chan any, uiEvents chan any) {
+func Run(uiOutput chan any, uiInput chan any) {
 	logName := os.Getenv("DUP_LOG")
 	if logName != "" {
 		logFile, err := os.Create(logName)
@@ -57,10 +56,10 @@ func Run(uiCommands chan any, uiEvents chan any) {
 		purgeFolder: now.Format("~~~purge:060102-150405~~~"),
 		tempFolder:  now.Format("~~~temp:060102-150405~~~"),
 		appEvents:   make(chan any, 2*len(os.Args)-1),
-		uiEvents:    uiEvents,
-		uiCommands:  uiCommands,
+		uiInput:     uiInput,
+		uiOutput:    uiOutput,
 		scanned:     map[string]bool{},
-		quit:        make(chan struct{}),
+		lc:          lifecycle.New(),
 		archives:    map[string]*Archive{},
 	}
 
@@ -81,18 +80,15 @@ func Run(uiCommands chan any, uiEvents chan any) {
 
 	app.archives[app.bases[0]].moved = true
 	for base := range app.archives {
-		go files.ScanArchive(base, app.appEvents, app.quit)
+		go files.ScanArchive(base, app.appEvents, app.lc)
 	}
 
-forLoop:
-	for {
+	for !app.lc.ShoudStop() {
 		select {
-		case <-app.quit:
-			break forLoop
 		case appEvent := <-app.appEvents:
 			app.handleAppEvent(appEvent)
-		case uiEvent := <-app.uiEvents:
-			app.handleUiEvent(uiEvent)
+		case uiEvent := <-app.uiInput:
+			app.handleUiInput(uiEvent)
 		}
 	}
 }
@@ -132,7 +128,7 @@ func (app *App) handleAppEvent(event any) {
 			}
 		}
 		if allMoved {
-			files.CopyFiles(originBase, app.copyCommands, app.appEvents, app.quit)
+			files.CopyFiles(originBase, app.copyCommands, app.appEvents, app.lc)
 		}
 
 	case types.FilesCopied:
@@ -140,11 +136,11 @@ func (app *App) handleAppEvent(event any) {
 		for base, archive := range app.archives {
 			archives[base] = archive.archive
 		}
-		go files.SetFolderIds(originBase, archives, app.appEvents, app.quit)
+		go files.SetFolderIds(originBase, archives, app.appEvents, app.lc)
 
 	case types.FolderIdsSet:
 		for _, base := range app.bases {
-			go files.CleanUp(base, app.appEvents, app.quit)
+			go files.CleanUp(base, app.appEvents, app.lc)
 		}
 
 	case types.CleanedUp:
@@ -158,29 +154,26 @@ func (app *App) handleAppEvent(event any) {
 			}
 		}
 		if allCleaned {
-			app.uiCommands <- types.QuitApp{}
+			app.lc.Stop()
+			app.uiOutput <- types.Quit{}
 		}
 
 	case error:
 		fmt.Println("ERROR", event)
-		if app.err == nil {
-			app.uiCommands <- types.QuitApp{}
-			app.err = event
-		}
+		app.lc.Stop()
+		app.uiOutput <- types.Quit{}
 
 	default:
 		log.Panicf("### Unexpected Event: %T", event)
 	}
 }
 
-func (app *App) handleUiEvent(event any) {
+func (app *App) handleUiInput(event any) {
 	switch event := event.(type) {
-	case types.QuitApp:
+	case types.RequestQuit:
 		_ = event
-		if !app.done {
-			app.done = true
-			close(app.quit)
-		}
+		app.lc.Stop()
+		app.uiOutput <- types.Quit{}
 	}
 }
 
@@ -208,7 +201,7 @@ func (app *App) analyze(copyBase string) {
 		}
 	}
 
-	go files.MoveFiles(copyBase, analysis, app.appEvents, app.quit, app.tempFolder, app.purgeFolder)
+	go files.MoveFiles(copyBase, analysis, app.appEvents, app.lc, app.tempFolder, app.purgeFolder)
 }
 
 func AbsPath(path string) (string, error) {

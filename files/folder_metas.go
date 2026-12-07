@@ -2,17 +2,18 @@ package files
 
 import (
 	"crypto/rand"
+	"dup/lifecycle"
 	"dup/types"
 	"fmt"
 )
 
-func SetFolderIds(originBase string, archives map[string]*types.Archive, events chan<- any, quit <-chan struct{}) {
+func SetFolderIds(originBase string, archives map[string]*types.Archive, events chan<- any, lc *lifecycle.Lifecycle) {
 	defer func() {
 		events <- types.FolderIdsSet{}
 	}()
 	originFolder := archives[originBase]
 	for originIdx := range originFolder.Folders {
-		if shouldQuit(quit) {
+		if lc.ShoudStop() {
 			return
 		}
 		originFolder := &originFolder.Folders[originIdx]

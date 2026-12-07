@@ -52,13 +52,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.screenWidth = msg.Width
 
 	case tea.KeyMsg:
+		log.Println("got key", msg.String())
 		switch msg.String() {
 		case "esc":
-			m.output <- types.QuitApp{}
+			m.output <- types.RequestQuit{}
 			return m, nil
 		}
 
-	case types.QuitApp:
+	case types.Quit:
 		return m, tea.Quit
 	}
 	return m, nil

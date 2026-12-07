@@ -1,3 +1,3 @@
 package types
 
-type AppQuit struct{}
+type Quit struct{}

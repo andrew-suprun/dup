@@ -1,6 +1,7 @@
 package files
 
 import (
+	"dup/lifecycle"
 	"dup/types"
 	"os"
 	"path/filepath"
@@ -12,22 +13,28 @@ type Folder struct {
 	Empty    bool
 }
 
-func CleanUp(base string, events chan<- any, quit <-chan struct{}) {
-	tree := collectStats(base, quit)
+func CleanUp(base string, events chan<- any, lc *lifecycle.Lifecycle) {
+	lc.Started()
+
+	defer func() {
+		lc.Done()
+	}()
+
+	tree := collectStats(base, lc)
 	markNonEmptyParents(tree)
-	clearEmpty(tree, quit)
+	clearEmpty(tree, lc)
 	// log.Println(dump.Dump(tree))
 	events <- types.CleanedUp{Base: base}
 }
 
-func collectStats(base string, quit <-chan struct{}) *Folder {
+func collectStats(base string, lc *lifecycle.Lifecycle) *Folder {
 	tree := &Folder{Name: base}
-	recCollectStats(base, tree, quit)
+	recCollectStats(base, tree, lc)
 	return tree
 }
 
-func recCollectStats(path string, folder *Folder, quit <-chan struct{}) {
-	if shouldQuit(quit) {
+func recCollectStats(path string, folder *Folder, lc *lifecycle.Lifecycle) {
+	if lc.ShoudStop() {
 		return
 	}
 	entries, err := os.ReadDir(path)
@@ -38,7 +45,7 @@ func recCollectStats(path string, folder *Folder, quit <-chan struct{}) {
 		if entry.IsDir() {
 			child := &Folder{Name: entry.Name(), Empty: true}
 			folder.Children = append(folder.Children, child)
-			recCollectStats(filepath.Join(path, entry.Name()), child, quit)
+			recCollectStats(filepath.Join(path, entry.Name()), child, lc)
 		} else if entry.Name() != ".DS_Store" {
 			folder.Empty = false
 		}
@@ -54,12 +61,12 @@ func markNonEmptyParents(folder *Folder) {
 	}
 }
 
-func clearEmpty(base *Folder, quit <-chan struct{}) {
-	recClearEmpty("", base, quit)
+func clearEmpty(base *Folder, lc *lifecycle.Lifecycle) {
+	recClearEmpty("", base, lc)
 }
 
-func recClearEmpty(path string, folder *Folder, quit <-chan struct{}) {
-	if shouldQuit(quit) {
+func recClearEmpty(path string, folder *Folder, lc *lifecycle.Lifecycle) {
+	if lc.ShoudStop() {
 		return
 	}
 	childPath := filepath.Join(path, folder.Name)
@@ -71,7 +78,7 @@ func recClearEmpty(path string, folder *Folder, quit <-chan struct{}) {
 		}
 	} else {
 		for _, child := range folder.Children {
-			recClearEmpty(childPath, child, quit)
+			recClearEmpty(childPath, child, lc)
 		}
 	}
 }
