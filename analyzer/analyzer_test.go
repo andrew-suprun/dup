@@ -1,7 +1,7 @@
 package analyzer
 
 import (
-	"dup/types"
+	"dup/files"
 	"fmt"
 	"testing"
 	"time"
@@ -11,9 +11,9 @@ func TestAnalysis(t *testing.T) {
 	now := time.Now()
 	_ = now
 
-	origin := &types.Archive{
+	origin := &files.Archive{
 		Base: "-origin-",
-		Folders: types.Folders{
+		Folders: files.Folders{
 			{"a", "ha"},
 			{"a/b", "hb"},
 			{"a/b/c", "hc"},
@@ -31,7 +31,7 @@ func TestAnalysis(t *testing.T) {
 			{"y", "y"},
 			{"z", "z"},
 		},
-		Files: types.Files{
+		Files: files.Files{
 			{"a/b/c/d/e/f/x.txt", 1, now, "111"},
 			{"a/b/c/d/e/f/y.txt", 1, now, "333"},
 			{"a/b/c/d/e/f/z.txt", 1, now, "444"},
@@ -42,9 +42,9 @@ func TestAnalysis(t *testing.T) {
 		},
 	}
 
-	copy := &types.Archive{
+	copy := &files.Archive{
 		Base: "-copy-",
-		Folders: types.Folders{
+		Folders: files.Folders{
 			{"a", "ha"},
 			{"a/b", "hb"},
 			{"f", ""},
@@ -62,7 +62,7 @@ func TestAnalysis(t *testing.T) {
 			{"y", "z"},
 			{"z", "x"},
 		},
-		Files: types.Files{
+		Files: files.Files{
 			{"h/x/xx.txt", 1, now, "222"},
 			{"h/x/y.txt", 1, now, "333"},
 			{"h/x/zz.txt", 1, now, "444"},

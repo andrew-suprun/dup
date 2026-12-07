@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 )
 
-func MoveFiles(base string, cmds Commands, link Link, tempFolder, purgeFolder string) {
+func MoveFiles(base string, cmds Analysis, link Link, tempFolder, purgeFolder string) {
 	link.Started()
 	defer link.Finished()
 	defer link.Send(FilesMoved{Base: base})

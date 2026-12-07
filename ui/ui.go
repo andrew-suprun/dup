@@ -6,6 +6,7 @@ import (
 	"log"
 	"slices"
 	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -81,9 +82,12 @@ func (link *Link) Send(event any) {
 }
 
 func Run(bases []string) {
+	now := time.Now()
 	m := model{
 		state: &state{
-			bases: bases,
+			bases:       bases,
+			purgeFolder: now.Format("~~~purge:060102-150405~~~"),
+			tempFolder:  now.Format("~~~temp:060102-150405~~~"),
 
 			archives: make([]*files.Archive, len(bases)),
 

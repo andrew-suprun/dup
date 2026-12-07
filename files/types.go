@@ -59,9 +59,9 @@ type Error struct {
 	Err  error
 }
 
-// Commands
+// Analysis
 
-type Commands []FileCommand
+type Analysis []FileCommand
 
 type FileCommand any
 
@@ -112,7 +112,7 @@ func (archive Archive) GetFile(path string) *File {
 	return nil
 }
 
-func (a Commands) String() string {
+func (a Analysis) String() string {
 	builder := &strings.Builder{}
 	for _, command := range a {
 		switch cmd := command.(type) {
