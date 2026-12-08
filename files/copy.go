@@ -96,67 +96,60 @@ type CloseFile struct {
 type RemoveFile struct{}
 
 func (writer Writer) run(base string, link Link) {
-	link.Started()
-	defer link.Finished()
-
 	var err error
 
+	link.Started()
 	defer func() {
 		if writer.file != nil && (err != nil || link.ShoudStop()) {
 			os.Remove(writer.fullPath)
 		}
+		link.Finished()
 	}()
 
-	for {
-		select {
-		case cmd, ok := <-writer.commands:
-			if !ok {
+	for cmd := range writer.commands {
+		switch cmd := cmd.(type) {
+		case CreateFile:
+			writer.fullPath = string(cmd)
+			dirPath := filepath.Dir(writer.fullPath)
+			err = os.MkdirAll(dirPath, 0755)
+			if err != nil {
+				link.Send(Error{Base: base, Err: err})
 				return
 			}
-			switch cmd := cmd.(type) {
-			case CreateFile:
-				writer.fullPath = string(cmd)
-				dirPath := filepath.Dir(writer.fullPath)
-				err = os.MkdirAll(dirPath, 0755)
-				if err != nil {
-					link.Send(Error{Base: base, Err: err})
-					return
-				}
 
-				writer.file, err = os.Create(writer.fullPath)
-				if err != nil {
-					link.Send(Error{Base: base, Err: err})
-				}
-
-			case WriteBuffer:
-				n, writeErr := writer.file.Write(cmd)
-				if writeErr != nil {
-					link.Send(Error{Base: base, Err: err})
-					return
-				}
-				if n < len(cmd) {
-					link.Send(Error{Base: base, Err: err})
-					return
-				}
-
-			case CloseFile:
-				writer.file.Close()
-				err = os.Chtimes(writer.fullPath, time.Now(), cmd.modTime)
-
-				var info os.FileInfo
-				info, err = os.Stat(writer.fullPath)
-				if err == nil && info.Size() != cmd.size {
-					os.Remove(writer.fullPath)
-					err = errors.New("Short file")
-					link.Send(Error{Base: base, Err: err})
-					return
-				}
-				setFileHash(writer.fullPath, cmd.size, cmd.modTime, cmd.hash)
-				writer.file = nil
-
-			case RemoveFile:
-				os.Remove(writer.fullPath)
+			writer.file, err = os.Create(writer.fullPath)
+			if err != nil {
+				link.Send(Error{Base: base, Err: err})
 			}
+
+		case WriteBuffer:
+			n, writeErr := writer.file.Write(cmd)
+			if writeErr != nil {
+				link.Send(Error{Base: base, Err: err})
+				return
+			}
+			if n < len(cmd) {
+				link.Send(Error{Base: base, Err: err})
+				return
+			}
+
+		case CloseFile:
+			writer.file.Close()
+			err = os.Chtimes(writer.fullPath, time.Now(), cmd.modTime)
+
+			var info os.FileInfo
+			info, err = os.Stat(writer.fullPath)
+			if err == nil && info.Size() != cmd.size {
+				os.Remove(writer.fullPath)
+				err = errors.New("Short file")
+				link.Send(Error{Base: base, Err: err})
+				return
+			}
+			setFileHash(writer.fullPath, cmd.size, cmd.modTime, cmd.hash)
+			writer.file = nil
+
+		case RemoveFile:
+			os.Remove(writer.fullPath)
 		}
 	}
 }

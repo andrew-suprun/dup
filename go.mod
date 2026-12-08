@@ -6,7 +6,6 @@ require (
 	github.com/charmbracelet/bubbletea v1.3.11
 	github.com/charmbracelet/lipgloss v1.1.0
 	github.com/pkg/xattr v0.4.12
-	golang.org/x/term v0.47.0
 	golang.org/x/text v0.42.0
 )
 
