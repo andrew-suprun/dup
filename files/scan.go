@@ -28,6 +28,7 @@ func ScanArchive(base string, link Link) {
 
 	dirFs := os.DirFS(base)
 	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
+		time.Sleep(5 * time.Millisecond) // TODO remove
 		if err != nil {
 			return err
 		}

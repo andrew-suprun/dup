@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"dup/analyzer"
 	"dup/files"
 	"dup/lifecycle"
 	"log"
@@ -26,6 +27,9 @@ type state struct {
 	appState
 	filesScanned []int
 	archives     []*files.Archive
+	analyses     []*files.Analysis
+	copyCommands []files.Copy
+	moved        []bool
 
 	// renderer
 	builder      *strings.Builder
@@ -40,6 +44,7 @@ type appState int
 const (
 	scanning appState = iota
 	scanned
+	moving
 )
 
 type Link struct {
@@ -69,7 +74,7 @@ func (link *Link) Started() {
 }
 
 func (link *Link) Finished() {
-	link.lc.Done()
+	link.lc.Finished()
 }
 
 func (link *Link) ShoudStop() bool {
@@ -90,11 +95,14 @@ func Run(bases []string) {
 			tempFolder:  now.Format("~~~temp:060102-150405~~~"),
 
 			archives: make([]*files.Archive, len(bases)),
+			analyses: make([]*files.Analysis, len(bases)),
+			moved:    make([]bool, len(bases)),
 
 			builder:      &strings.Builder{},
 			filesScanned: make([]int, len(bases)),
 		},
 	}
+	m.state.moved[0] = true
 	program := tea.NewProgram(m, tea.WithAltScreen())
 	m.state.link = newLink(program)
 
@@ -105,6 +113,7 @@ func Run(bases []string) {
 	if _, err := program.Run(); err != nil {
 		log.Fatal(err)
 	}
+	m.state.link.lc.Stop()
 }
 
 func (m model) Init() tea.Cmd {
@@ -121,19 +130,65 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "esc":
-			s.link.lc.Stop()
 			return m, tea.Quit
+		case "y":
+			if s.appState == scanned {
+				s.appState = moving
+				for i := 1; i < len(s.bases); i++ {
+					go files.MoveFiles(s.bases[i], *s.analyses[i], s.link, s.tempFolder, s.purgeFolder)
+				}
+			}
+			return m, nil
+		case "n":
+			if s.appState == scanned {
+				return m, tea.Quit
+			}
 		}
 	case files.FilesScanned:
-		log.Println("FilesScanned", msg.Base, "scanned", msg.Scanned)
 		s.filesScanned[s.baseIdx(msg.Base)] = msg.Scanned
 
 	case *files.Archive:
-		log.Println("*files.Archive", msg.Base, "folders", len(msg.Folders), "files", len(msg.Files))
 		s.archives[s.baseIdx(msg.Base)] = msg
 		allScanned := !slices.ContainsFunc(s.archives, func(arc *files.Archive) bool { return arc == nil })
 		if allScanned {
+			for i := 1; i < len(s.bases); i++ {
+				copyBase := s.bases[i]
+				copyAnalysis := analyzer.Analyze(s.archives[0], s.archives[i])
+				s.analyses[i] = copyAnalysis
+
+				for _, analysisCmd := range *copyAnalysis {
+					if copyCmd, ok := analysisCmd.(files.Copy); ok {
+						added := false
+						for cmdIdx := range s.copyCommands {
+							cmd := s.copyCommands[cmdIdx]
+							if cmd.Origin.Path == string(copyCmd.Origin.Path) {
+								cmd.CopyBases = append(cmd.CopyBases, copyBase)
+								added = true
+								break
+							}
+						}
+						if !added {
+							s.copyCommands = append(s.copyCommands, files.Copy{
+								Origin:    copyCmd.Origin,
+								CopyBases: []string{copyBase},
+							})
+						}
+					}
+				}
+			}
+			// for idx, analysis := range s.analyses {
+			// 	log.Print(s.bases[idx], dump.Dump(analysis))
+			// }
 			s.appState = scanned
+		}
+	case *files.FilesMoved:
+		s.moved[s.baseIdx(msg.Base)] = true
+		allMoved := true
+		for _, m := range s.moved {
+			allMoved = allMoved && m
+		}
+		if allMoved {
+			go files.CopyFiles(s.bases[0], s.copyCommands, s.link)
 		}
 
 	default:

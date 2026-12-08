@@ -1,7 +1,6 @@
 package files
 
 import (
-	"dup/lifecycle"
 	"os"
 	"path/filepath"
 )
@@ -12,28 +11,26 @@ type folderMeta struct {
 	empty    bool
 }
 
-func CleanUp(base string, events chan<- any, lc *lifecycle.Lifecycle) {
-	lc.Started()
+func CleanUp(base string, link Link) {
+	link.Started()
 
-	defer func() {
-		lc.Done()
-	}()
+	defer link.Finished()
 
-	tree := collectStats(base, lc)
+	tree := collectStats(base, link)
 	markNonEmptyParents(tree)
-	clearEmpty(tree, lc)
+	clearEmpty(tree, link)
 	// log.Println(dump.Dump(tree))
-	events <- CleanedUp{Base: base}
+	link.Send(CleanedUp{Base: base})
 }
 
-func collectStats(base string, lc *lifecycle.Lifecycle) *folderMeta {
+func collectStats(base string, link Link) *folderMeta {
 	tree := &folderMeta{name: base}
-	recCollectStats(base, tree, lc)
+	recCollectStats(base, tree, link)
 	return tree
 }
 
-func recCollectStats(path string, folder *folderMeta, lc *lifecycle.Lifecycle) {
-	if lc.ShoudStop() {
+func recCollectStats(path string, folder *folderMeta, link Link) {
+	if link.ShoudStop() {
 		return
 	}
 	entries, err := os.ReadDir(path)
@@ -44,7 +41,7 @@ func recCollectStats(path string, folder *folderMeta, lc *lifecycle.Lifecycle) {
 		if entry.IsDir() {
 			child := &folderMeta{name: entry.Name(), empty: true}
 			folder.children = append(folder.children, child)
-			recCollectStats(filepath.Join(path, entry.Name()), child, lc)
+			recCollectStats(filepath.Join(path, entry.Name()), child, link)
 		} else if entry.Name() != ".DS_Store" {
 			folder.empty = false
 		}
@@ -60,12 +57,12 @@ func markNonEmptyParents(folder *folderMeta) {
 	}
 }
 
-func clearEmpty(base *folderMeta, lc *lifecycle.Lifecycle) {
-	recClearEmpty("", base, lc)
+func clearEmpty(base *folderMeta, link Link) {
+	recClearEmpty("", base, link)
 }
 
-func recClearEmpty(path string, folder *folderMeta, lc *lifecycle.Lifecycle) {
-	if lc.ShoudStop() {
+func recClearEmpty(path string, folder *folderMeta, link Link) {
+	if link.ShoudStop() {
 		return
 	}
 	childPath := filepath.Join(path, folder.name)
@@ -77,7 +74,7 @@ func recClearEmpty(path string, folder *folderMeta, lc *lifecycle.Lifecycle) {
 		}
 	} else {
 		for _, child := range folder.children {
-			recClearEmpty(childPath, child, lc)
+			recClearEmpty(childPath, child, link)
 		}
 	}
 }
