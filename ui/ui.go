@@ -30,6 +30,8 @@ type state struct {
 	analyses     []*files.Analysis
 	copyCommands []files.Copy
 	moved        []bool
+	toPurge      []int
+	toMove       []int
 
 	// renderer
 	builder      *strings.Builder
@@ -97,6 +99,8 @@ func Run(bases []string) {
 			archives: make([]*files.Archive, len(bases)),
 			analyses: make([]*files.Analysis, len(bases)),
 			moved:    make([]bool, len(bases)),
+			toPurge:  make([]int, len(bases)),
+			toMove:   make([]int, len(bases)),
 
 			builder:      &strings.Builder{},
 			filesScanned: make([]int, len(bases)),
@@ -157,11 +161,18 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.analyses[i] = copyAnalysis
 
 				for _, analysisCmd := range *copyAnalysis {
-					if copyCmd, ok := analysisCmd.(files.Copy); ok {
+					switch cmd := analysisCmd.(type) {
+					case files.PurgeFile:
+						s.toPurge[i]++
+
+					case files.Move, files.MoveFromTemp:
+						s.toMove[i]++
+
+					case files.Copy:
 						added := false
 						for cmdIdx := range s.copyCommands {
 							cmd := s.copyCommands[cmdIdx]
-							if cmd.Origin.Path == string(copyCmd.Origin.Path) {
+							if cmd.Origin.Path == string(cmd.Origin.Path) {
 								cmd.CopyBases = append(cmd.CopyBases, copyBase)
 								added = true
 								break
@@ -169,7 +180,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						}
 						if !added {
 							s.copyCommands = append(s.copyCommands, files.Copy{
-								Origin:    copyCmd.Origin,
+								Origin:    cmd.Origin,
 								CopyBases: []string{copyBase},
 							})
 						}
@@ -181,7 +192,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// }
 			s.appState = scanned
 		}
-	case *files.FilesMoved:
+
+	case files.FilePurged:
+		s.toPurge[s.baseIdx(msg.Base)]--
+
+	case files.FileMoved:
+		s.toMove[s.baseIdx(msg.Base)]--
+
+	case files.FilesMoved:
 		s.moved[s.baseIdx(msg.Base)] = true
 		allMoved := true
 		for _, m := range s.moved {

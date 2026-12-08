@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"dup/files"
 	"fmt"
 	"log"
 	"strings"
@@ -28,7 +27,9 @@ func (m model) View() string {
 	case scanning:
 		s.renderScanning()
 	case scanned:
-		s.renderScanned()
+		s.renderScanned(true)
+	case moving:
+		s.renderScanned(false)
 	}
 
 	return s.builder.String()
@@ -45,28 +46,21 @@ func (s *state) renderScanning() {
 	}
 }
 
-func (s *state) renderScanned() {
+func (s *state) renderScanned(confirm bool) {
 	s.setStyle(styleFile)
 	s.textf("Origin: %s  files to copy: %d", s.bases[0], len(s.copyCommands))
 	s.newLine()
 	for i := 1; i < len(s.bases); i++ {
-		copyAnalysis := *s.analyses[i]
-		toPurge, toMove := 0, 0
-		for _, cmd := range copyAnalysis {
-			switch cmd.(type) {
-			case files.PurgeFile:
-				toPurge++
-
-			case files.Move, files.MoveFromTemp:
-				toMove++
-			}
-		}
-		s.textf("Copy:   %s  files to purge: %d  files to move: %d", s.bases[i], toPurge, toMove)
+		s.textf("Copy:   %s  files to purge: %d  files to move: %d", s.bases[i], s.toPurge[i], s.toMove[i])
 		s.newLine()
 	}
-	s.newLine()
-	s.text("Confirm? y/n")
-	s.newLine()
+	newLines := s.screenHeight - len(s.bases)
+	if confirm {
+		newLines -= 3
+		s.newLine()
+		s.text("Confirm? y/n")
+		s.newLine()
+	}
 	for range s.screenHeight - len(s.bases) - 3 {
 		s.newLine()
 	}

@@ -42,6 +42,14 @@ type FilesScanned struct {
 	Scanned int
 }
 
+type FilePurged struct {
+	Base string
+}
+
+type FileMoved struct {
+	Base string
+}
+
 type FilesMoved struct {
 	Base string
 }
