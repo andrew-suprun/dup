@@ -76,7 +76,7 @@ func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.An
 	for copyIdx := range a.copyArchive.Files {
 		copyFile := &a.copyArchive.Files[copyIdx]
 		if !a.isAnalyzed(copyFile) {
-			*a.analysis = append(*a.analysis, files.PurgeFile(copyFile.Path))
+			*a.analysis = append(*a.analysis, files.Purge(copyFile.Path))
 			a.setAnalyzed(copyFile)
 		}
 	}

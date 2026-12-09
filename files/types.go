@@ -13,6 +13,41 @@ type Link interface {
 	Send(event any)
 }
 
+// Actions
+
+type Actions struct {
+	TempFolder  string
+	PurgeFolder string
+	FileActions
+}
+
+type FileActions []FileAction
+
+type FileAction any
+
+type Purge struct {
+	Base, Path string
+}
+
+type MoveToTemp struct {
+	Base, Path string
+}
+
+type MoveFromTemp struct {
+	Base     string
+	From, To string
+}
+
+type Move struct {
+	Base     string
+	From, To string
+}
+
+type Copy struct {
+	Origin    *File
+	CopyBases []string
+}
+
 // Events
 
 type Archive struct {
@@ -22,13 +57,14 @@ type Archive struct {
 }
 
 type Folder struct {
-	Path string
-	Id   string
+	Base, Path string
+	Id         string
 }
 
 type Folders []Folder
 
 type File struct {
+	Base    string
 	Path    string
 	Size    int64
 	ModTime time.Time
@@ -42,27 +78,21 @@ type FilesScanned struct {
 	Scanned int
 }
 
-type FilePurged struct {
-	Base string
-	Path string
+type CopyStarted struct {
+	Base, Path string
 }
 
-type FileMoved struct {
-	Base string
-	Path string
+type CopyProgress struct {
+	Base, Path string
+	Copied     int
 }
 
-type CopyFile struct {
-	Path string
-}
-
-type CopyFileProgress struct {
-	Path string
-	Size int
+type CopyFinished struct {
+	Base, Path string
 }
 
 type FileCopied struct {
-	Path string
+	Base, Path string
 }
 
 type FilesProcessed struct{}
@@ -83,23 +113,6 @@ type Error struct {
 type Analysis []FileCommand
 
 type FileCommand any
-
-type PurgeFile string
-
-type MoveToTemp string
-
-type MoveFromTemp struct {
-	From, To string
-}
-
-type Move struct {
-	From, To string
-}
-
-type Copy struct {
-	Origin    *File
-	CopyBases []string
-}
 
 func (archive Archive) GetFolder(path string) *Folder {
 	for i := range archive.Folders {
@@ -135,7 +148,7 @@ func (a Analysis) String() string {
 	builder := &strings.Builder{}
 	for _, command := range a {
 		switch cmd := command.(type) {
-		case PurgeFile:
+		case Purge:
 			fmt.Fprintf(builder, "Purge File:     %q\n", cmd)
 		case MoveToTemp:
 			fmt.Fprintf(builder, "Move To Temp:   %q\n", cmd)

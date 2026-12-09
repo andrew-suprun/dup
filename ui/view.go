@@ -48,7 +48,8 @@ func (s *state) renderScanning() {
 }
 
 func (s *state) renderScanned(confirm bool) {
-	s.setStyle(styleFile)
+	// s.setStyle(styleFile)
+	s.setStyle(styleFileSelected)
 	s.textf("Origin: %s  files to copy: %d", s.bases[0], len(s.copyCommands))
 	s.newLine()
 	for i := 1; i < len(s.bases); i++ {
@@ -119,6 +120,7 @@ func (s *state) newLine() {
 }
 
 func (s *state) clearScreen() {
+	s.setStyle(styleFile)
 	for s.y < s.screenHeight-1 {
 		s.newLine()
 	}

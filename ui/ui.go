@@ -41,7 +41,7 @@ type state struct {
 }
 
 type ProgressStats struct {
-	fileIdx int
+	path    string
 	copied  int
 	details bool
 }
@@ -225,6 +225,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if allMoved {
 			go files.CopyFiles(s.bases[0], s.copyCommands, s.link)
 		}
+
+	case files.Error:
+		log.Panicf("Handle Error: %T %v\n", msg, msg)
+		s.link.lc.Stop()
 
 	default:
 		log.Panicf("Unknown msg: %T %v\n", msg, msg)
