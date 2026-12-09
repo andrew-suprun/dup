@@ -25,13 +25,12 @@ type state struct {
 
 	// stats
 	appState
-	filesScanned []int
-	archives     []*files.Archive
-	analyses     []*files.Analysis
-	copyCommands []files.Copy
-	moved        []bool
-	toPurge      []int
-	toMove       []int
+	filesScanned  []int
+	archives      []*files.Archive
+	analyses      []*files.Analysis
+	copyCommands  []files.Copy
+	moved         []bool
+	progressStats []ProgressStats
 
 	// renderer
 	builder      *strings.Builder
@@ -39,6 +38,12 @@ type state struct {
 	screenWidth  int
 	x, y         int
 	style        lipgloss.Style
+}
+
+type ProgressStats struct {
+	fileIdx int
+	copied  int
+	details bool
 }
 
 type appState int
@@ -96,19 +101,20 @@ func Run(bases []string) {
 			purgeFolder: now.Format("~~~purge:060102-150405~~~"),
 			tempFolder:  now.Format("~~~temp:060102-150405~~~"),
 
-			archives: make([]*files.Archive, len(bases)),
-			analyses: make([]*files.Analysis, len(bases)),
-			moved:    make([]bool, len(bases)),
-			toPurge:  make([]int, len(bases)),
-			toMove:   make([]int, len(bases)),
-
-			builder:      &strings.Builder{},
-			filesScanned: make([]int, len(bases)),
+			archives:      make([]*files.Archive, len(bases)),
+			analyses:      make([]*files.Analysis, len(bases)),
+			moved:         make([]bool, len(bases)),
+			progressStats: make([]ProgressStats, len(bases)),
+			builder:       &strings.Builder{},
+			filesScanned:  make([]int, len(bases)),
 		},
 	}
 	m.state.moved[0] = true
 	program := tea.NewProgram(m, tea.WithAltScreen())
 	m.state.link = newLink(program)
+	for i := range len(m.state.bases) {
+		m.state.progressStats[i].fileIdx = -1
+	}
 
 	for _, base := range bases {
 		go files.ScanArchive(base, m.state.link)
@@ -161,19 +167,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.analyses[i] = copyAnalysis
 
 				for _, analysisCmd := range *copyAnalysis {
-					switch cmd := analysisCmd.(type) {
-					case files.PurgeFile:
-						s.toPurge[i]++
-
-					case files.Move, files.MoveFromTemp:
-						s.toMove[i]++
-
-					case files.Copy:
+					if cmd, ok := analysisCmd.(files.Copy); ok {
 						added := false
 						for cmdIdx := range s.copyCommands {
-							cmd := s.copyCommands[cmdIdx]
-							if cmd.Origin.Path == string(cmd.Origin.Path) {
-								cmd.CopyBases = append(cmd.CopyBases, copyBase)
+							existingCmd := &s.copyCommands[cmdIdx]
+							if cmd.Origin.Path == existingCmd.Origin.Path {
+								existingCmd.CopyBases = append(existingCmd.CopyBases, copyBase)
 								added = true
 								break
 							}
@@ -194,10 +193,28 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.FilePurged:
-		s.toPurge[s.baseIdx(msg.Base)]--
+		idx := s.baseIdx(msg.Base)
+		stats := &s.progressStats[idx]
+		analysis := s.analyses[idx]
+		stats.fileIdx++
+		for stats.fileIdx < len(*analysis)-1 {
+			cmd := (*analysis)[stats.fileIdx]
+			if _, ok := cmd.(files.FilePurged); ok {
+				break
+			}
+		}
 
 	case files.FileMoved:
-		s.toMove[s.baseIdx(msg.Base)]--
+		break
+
+	case files.CopyFile:
+		break
+
+	case files.CopyFileProgress:
+		break
+
+	case files.FileCopied:
+		break
 
 	case files.FilesMoved:
 		s.moved[s.baseIdx(msg.Base)] = true

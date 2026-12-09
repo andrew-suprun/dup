@@ -44,17 +44,28 @@ type FilesScanned struct {
 
 type FilePurged struct {
 	Base string
+	Path string
 }
 
 type FileMoved struct {
 	Base string
+	Path string
 }
 
-type FilesMoved struct {
-	Base string
+type CopyFile struct {
+	Path string
 }
 
-type FilesCopied struct{}
+type CopyFileProgress struct {
+	Path string
+	Size int
+}
+
+type FileCopied struct {
+	Path string
+}
+
+type FilesProcessed struct{}
 
 type FolderIdsSet struct{}
 

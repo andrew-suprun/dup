@@ -41,9 +41,10 @@ func (s *state) renderScanning() {
 		s.textf("%s: scanned: %d", base, s.filesScanned[idx])
 		s.newLine()
 	}
-	for range s.screenHeight - len(s.bases) - 1 {
-		s.newLine()
-	}
+	s.clearScreen()
+	// for range s.screenHeight - len(s.bases) - 1 {
+	// 	s.newLine()
+	// }
 }
 
 func (s *state) renderScanned(confirm bool) {
@@ -61,9 +62,10 @@ func (s *state) renderScanned(confirm bool) {
 		s.text("Confirm? y/n")
 		s.newLine()
 	}
-	for range s.screenHeight - len(s.bases) - 3 {
-		s.newLine()
-	}
+	s.clearScreen()
+	// for range s.screenHeight - len(s.bases) - 3 {
+	// 	s.newLine()
+	// }
 }
 
 func (s *state) reset() {
@@ -114,6 +116,12 @@ func (s *state) newLine() {
 	s.builder.WriteString(s.style.Render("\n"))
 	s.x = 0
 	s.y++
+}
+
+func (s *state) clearScreen() {
+	for s.y < s.screenHeight-1 {
+		s.newLine()
+	}
 }
 
 func (s *state) progressBar(done, size, width int) string {

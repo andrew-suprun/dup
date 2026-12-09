@@ -12,6 +12,11 @@ import (
 )
 
 func main() {
+	if len(os.Args) < 3 {
+		fmt.Println("Usage: dup <origin> <copy>...")
+		return
+	}
+
 	logName := os.Getenv("DUP_LOG")
 	if logName != "" {
 		logFile, err := os.Create(logName)
