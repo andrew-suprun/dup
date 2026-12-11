@@ -14,45 +14,54 @@ func ProcessActions(actions Actions, link Link) {
 	defer link.Finished()
 	defer link.Send(FilesProcessed{})
 
-	purgeFolder, tempFolder := actions.PurgeFolder, actions.TempFolder
+	for _, archiveActions := range actions.ArchivesMoves {
+		processArchiveActions(archiveActions, actions.PurgeFilePath, actions.TempFilesPath, link)
+	}
+}
 
+func processArchiveActions(actions struct {
+	Base string
+	FileActions
+}, purgeFolder, tempFolder string, link Link) {
 	for _, action := range actions.FileActions {
 		if link.ShoudStop() {
 			return
 		}
-		link.Send(action)
 		switch cmd := action.(type) {
 		case Purge:
-			from := filepath.Join(cmd.Base, cmd.Path)
-			to := filepath.Join(cmd.Base, purgeFolder, cmd.Path)
+			path := string(cmd)
+			from := filepath.Join(actions.Base, path)
+			to := filepath.Join(actions.Base, purgeFolder, path)
 			if err := move(from, to); err != nil {
-				link.Send(Error{Base: cmd.Base, Err: err})
+				link.Send(Error{Base: actions.Base, Err: err})
 				return
 			}
+			link.Send(FilePurged{Base: actions.Base, Path: path})
 		case MoveToTemp:
-			from := filepath.Join(cmd.Base, cmd.Path)
-			to := filepath.Join(cmd.Base, tempFolder, cmd.Path)
+			path := string(cmd)
+			from := filepath.Join(actions.Base, path)
+			to := filepath.Join(actions.Base, tempFolder, path)
 			if err := move(from, to); err != nil {
-				link.Send(Error{Base: cmd.Base, Err: err})
+				link.Send(Error{Base: actions.Base, Err: err})
 				return
 			}
 		case MoveFromTemp:
-			from := filepath.Join(cmd.Base, tempFolder, cmd.From)
-			to := filepath.Join(cmd.Base, cmd.To)
+			from := filepath.Join(actions.Base, tempFolder, cmd.From)
+			to := filepath.Join(actions.Base, cmd.To)
 			if err := move(from, to); err != nil {
-				link.Send(Error{Base: cmd.Base, Err: err})
+				link.Send(Error{Base: actions.Base, Err: err})
 				return
 			}
 		case Move:
-			from := filepath.Join(cmd.Base, cmd.From)
-			to := filepath.Join(cmd.Base, cmd.To)
+			from := filepath.Join(actions.Base, cmd.From)
+			to := filepath.Join(actions.Base, cmd.To)
 			if err := move(from, to); err != nil {
-				link.Send(Error{Base: cmd.Base, Err: err})
+				link.Send(Error{Base: actions.Base, Err: err})
 				return
 			}
 		case Copy:
-			if err := copy(cmd, link); err != nil {
-				link.Send(Error{Base: cmd.Origin.Base, Err: err})
+			if err := copy(actions.Base, cmd, link); err != nil {
+				link.Send(Error{Base: actions.Base, Err: err})
 				return
 			}
 		default:
@@ -78,7 +87,7 @@ func move(from, to string) error {
 
 const bufSize int64 = 256 * 1024
 
-func copy(cmd Copy, link Link) error {
+func copy(base string, cmd Copy, link Link) error {
 	writers := map[string]*Writer{}
 
 	defer func() {
@@ -90,7 +99,7 @@ func copy(cmd Copy, link Link) error {
 	if link.ShoudStop() {
 		return nil
 	}
-	originPath := filepath.Join(cmd.Origin.Base, cmd.Origin.Path)
+	originPath := filepath.Join(base, cmd.Origin.Path)
 	log.Println("COPY", originPath)
 	copyWriters := []*Writer{}
 	copyBases := []string{}
@@ -101,7 +110,7 @@ func copy(cmd Copy, link Link) error {
 		if writer == nil {
 			writer = &Writer{commands: make(chan any, 16)}
 			writers[copyBase] = writer
-			go writer.run(link)
+			go writer.run(base, link)
 		}
 		copyWriters = append(copyWriters, writer)
 	}
@@ -112,7 +121,7 @@ func copy(cmd Copy, link Link) error {
 	}
 	for idx, writer := range copyWriters {
 		writer.commands <- CreateFile{Base: copyBases[idx], Path: cmd.Origin.Path}
-		link.Send(CopyStarted{Base: cmd.Origin.Base, Path: cmd.Origin.Path})
+		link.Send(CopyStarted{Base: base, Path: cmd.Origin.Path})
 	}
 
 	var n int
@@ -127,7 +136,7 @@ func copy(cmd Copy, link Link) error {
 			writer.commands <- WriteBuffer(buf[:n])
 			copied += n
 			link.Send(CopyProgress{
-				Base:   cmd.Origin.Base,
+				Base:   base,
 				Path:   cmd.Origin.Path,
 				Copied: copied,
 			})
@@ -135,7 +144,7 @@ func copy(cmd Copy, link Link) error {
 	}
 
 	sourceFile.Close()
-	link.Send(CopyFinished{Base: cmd.Origin.Base, Path: cmd.Origin.Path})
+	link.Send(CopyFinished{Base: base, Path: cmd.Origin.Path})
 
 	if err == io.EOF {
 		for _, writer := range copyWriters {
@@ -168,7 +177,7 @@ type CloseFile struct {
 }
 type RemoveFile struct{}
 
-func (writer Writer) run(link Link) {
+func (writer Writer) run(base string, link Link) {
 	var err error
 
 	link.Started()
@@ -185,19 +194,19 @@ func (writer Writer) run(link Link) {
 		case CreateFile:
 			link.Send(cmd)
 			sent = 0
-			writer.base = cmd.Base
+			writer.base = base
 			writer.path = cmd.Path
 			fullPath := filepath.Join(writer.base, writer.path)
 			dirPath := filepath.Dir(fullPath)
 			err = os.MkdirAll(dirPath, 0755)
 			if err != nil {
-				link.Send(Error{Base: cmd.Base, Err: err})
+				link.Send(Error{Base: base, Err: err})
 				return
 			}
 
 			writer.file, err = os.Create(fullPath)
 			if err != nil {
-				link.Send(Error{Base: cmd.Base, Err: err})
+				link.Send(Error{Base: base, Err: err})
 			}
 
 		case WriteBuffer:

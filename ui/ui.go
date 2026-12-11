@@ -25,10 +25,10 @@ type state struct {
 
 	// stats
 	appState
-	filesScanned  []int
-	archives      []*files.Archive
-	analyses      []*files.Analysis
-	copyCommands  []files.Copy
+	filesScanned []int
+	archives     []*files.Archive
+	// analyses      []*files.Analysis
+	// copyCommands  []files.Copy
 	moved         []bool
 	progressStats []ProgressStats
 
@@ -102,7 +102,6 @@ func Run(bases []string) {
 			tempFolder:  now.Format("~~~temp:060102-150405~~~"),
 
 			archives:      make([]*files.Archive, len(bases)),
-			analyses:      make([]*files.Analysis, len(bases)),
 			moved:         make([]bool, len(bases)),
 			progressStats: make([]ProgressStats, len(bases)),
 			builder:       &strings.Builder{},
@@ -161,34 +160,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.archives[s.baseIdx(msg.Base)] = msg
 		allScanned := !slices.ContainsFunc(s.archives, func(arc *files.Archive) bool { return arc == nil })
 		if allScanned {
-			for i := 1; i < len(s.bases); i++ {
-				copyBase := s.bases[i]
-				copyAnalysis := analyzer.Analyze(s.archives[0], s.archives[i])
-				s.analyses[i] = copyAnalysis
-
-				for _, analysisCmd := range *copyAnalysis {
-					if cmd, ok := analysisCmd.(files.Copy); ok {
-						added := false
-						for cmdIdx := range s.copyCommands {
-							existingCmd := &s.copyCommands[cmdIdx]
-							if cmd.Origin.Path == existingCmd.Origin.Path {
-								existingCmd.CopyBases = append(existingCmd.CopyBases, copyBase)
-								added = true
-								break
-							}
-						}
-						if !added {
-							s.copyCommands = append(s.copyCommands, files.Copy{
-								Origin:    cmd.Origin,
-								CopyBases: []string{copyBase},
-							})
-						}
-					}
-				}
-			}
-			// for idx, analysis := range s.analyses {
-			// 	log.Print(s.bases[idx], dump.Dump(analysis))
-			// }
+			actions := analyzer.Actions(s.archives, s.tempFolder, s.purgeFolder)
+			go files.ProcessActions(actions, s.link)
 			s.appState = scanned
 		}
 

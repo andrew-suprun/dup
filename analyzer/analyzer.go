@@ -7,26 +7,23 @@ import (
 )
 
 type Analyzer struct {
-	originArchive *files.Archive
-	copyArchive   *files.Archive
-	analysis      *files.Analysis
-	tempFolders   map[*files.Folder]struct{}
-	tempFiles     map[*files.File]struct{}
-	analyzed      map[*files.File]struct{}
+	copyArchive *files.Archive
+	tempFolders map[*files.Folder]struct{}
+	tempFiles   map[*files.File]struct{}
+	analyzed    map[*files.File]struct{}
 }
 
 func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.Analysis {
 	a := &Analyzer{
-		originArchive: originArchive,
-		copyArchive:   copyArchive,
-		analysis:      &files.Analysis{},
-		tempFolders:   map[*files.Folder]struct{}{},
-		tempFiles:     map[*files.File]struct{}{},
-		analyzed:      map[*files.File]struct{}{},
+		copyArchive: copyArchive,
+		tempFolders: map[*files.Folder]struct{}{},
+		tempFiles:   map[*files.File]struct{}{},
+		analyzed:    map[*files.File]struct{}{},
 	}
 
-	for idx := range a.originArchive.Folders {
-		originFolder := a.originArchive.Folders[idx]
+	analysis := &files.Analysis{}
+	for idx := range originArchive.Folders {
+		originFolder := originArchive.Folders[idx]
 		if originFolder.Id == "" {
 			continue
 		}
@@ -35,21 +32,21 @@ func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.An
 		if copyFolderById != nil && copyFolderById.Path != originFolder.Path {
 			copyFolderByPath := a.copyArchive.GetFolder(originFolder.Path)
 			if copyFolderByPath != nil && !a.isTempFolder(copyFolderByPath) {
-				*a.analysis = append(*a.analysis, files.MoveToTemp(copyFolderByPath.Path))
+				*analysis = append(*analysis, files.MoveToTemp(copyFolderByPath.Path))
 				a.markFolderAsTemp(copyFolderByPath.Path)
 			}
 			if a.isTempFolder(copyFolderById) {
-				*a.analysis = append(*a.analysis, files.MoveFromTemp{From: copyFolderById.Path, To: originFolder.Path})
+				*analysis = append(*analysis, files.MoveFromTemp{From: copyFolderById.Path, To: originFolder.Path})
 				a.moveTempFolder(copyFolderById.Path, originFolder.Path)
 			} else {
-				*a.analysis = append(*a.analysis, files.Move{From: copyFolderById.Path, To: originFolder.Path})
+				*analysis = append(*analysis, files.Move{From: copyFolderById.Path, To: originFolder.Path})
 				a.moveFolder(copyFolderById.Path, originFolder.Path)
 			}
 		}
 	}
 
-	for originIdx := range a.originArchive.Files {
-		originFile := &a.originArchive.Files[originIdx]
+	for originIdx := range originArchive.Files {
+		originFile := &originArchive.Files[originIdx]
 
 		var selectedCopyFile *files.File
 		for copyIdx := range a.copyArchive.Files {
@@ -67,7 +64,7 @@ func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.An
 			a.setAnalyzed(originFile)
 			a.setAnalyzed(selectedCopyFile)
 			if selectedCopyFile.Path != originFile.Path {
-				*a.analysis = append(*a.analysis, files.Move{From: selectedCopyFile.Path, To: originFile.Path})
+				*analysis = append(*analysis, files.Move{From: selectedCopyFile.Path, To: originFile.Path})
 				selectedCopyFile.Path = originFile.Path
 			}
 		}
@@ -76,22 +73,22 @@ func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.An
 	for copyIdx := range a.copyArchive.Files {
 		copyFile := &a.copyArchive.Files[copyIdx]
 		if !a.isAnalyzed(copyFile) {
-			*a.analysis = append(*a.analysis, files.Purge(copyFile.Path))
+			*analysis = append(*analysis, files.Purge(copyFile.Path))
 			a.setAnalyzed(copyFile)
 		}
 	}
 
-	for originIdx := range a.originArchive.Files {
-		originFile := &a.originArchive.Files[originIdx]
+	for originIdx := range originArchive.Files {
+		originFile := &originArchive.Files[originIdx]
 		if !a.isAnalyzed(originFile) {
-			*a.analysis = append(*a.analysis, files.Copy{Origin: originFile})
+			*analysis = append(*analysis, files.Copy{Origin: originFile})
 			a.setAnalyzed(originFile)
 		}
 	}
 
 	// log.Println(a.toString(originArchive))
 	// log.Println(a.toString(copyArchive))
-	return a.analysis
+	return analysis
 }
 
 func (a Analyzer) moveFolder(oldPath, newPath string) {

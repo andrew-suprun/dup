@@ -16,30 +16,35 @@ type Link interface {
 // Actions
 
 type Actions struct {
-	TempFolder  string
-	PurgeFolder string
+	TempFilesPath string
+	PurgeFilePath string
+	ArchivesMoves []ArchiveActions
+	ArchiveCopies ArchiveCopies
+}
+
+type ArchiveActions struct {
+	Base string
 	FileActions
+}
+
+type ArchiveCopies struct {
+	Base string
+	CopyActions
 }
 
 type FileActions []FileAction
 
 type FileAction any
 
-type Purge struct {
-	Base, Path string
-}
+type Purge string
 
-type MoveToTemp struct {
-	Base, Path string
-}
+type MoveToTemp string
 
 type MoveFromTemp struct {
-	Base     string
 	From, To string
 }
 
 type Move struct {
-	Base     string
 	From, To string
 }
 
@@ -47,6 +52,8 @@ type Copy struct {
 	Origin    *File
 	CopyBases []string
 }
+
+type CopyActions []Copy
 
 // Events
 
@@ -57,14 +64,13 @@ type Archive struct {
 }
 
 type Folder struct {
-	Base, Path string
-	Id         string
+	Path string
+	Id   string
 }
 
 type Folders []Folder
 
 type File struct {
-	Base    string
 	Path    string
 	Size    int64
 	ModTime time.Time
@@ -76,6 +82,14 @@ type Files []File
 type FilesScanned struct {
 	Base    string
 	Scanned int
+}
+
+type FilePurged struct {
+	Base, Path string
+}
+
+type FilesPurged struct {
+	Base, Path string
 }
 
 type CopyStarted struct {
