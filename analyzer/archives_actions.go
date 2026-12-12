@@ -4,8 +4,8 @@ import (
 	"dup/files"
 )
 
-func Actions(archives []*files.Archive, tempFolder, purgeFolder string) files.Actions {
-	result := files.Actions{
+func CalculateActions(archives []*files.Archive, tempFolder, purgeFolder string) *files.Actions {
+	result := &files.Actions{
 		TempFilesPath: tempFolder,
 		PurgeFilePath: purgeFolder,
 	}

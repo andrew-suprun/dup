@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func ProcessActions(actions Actions, link Link) {
+func ProcessActions(actions *Actions, link Link) {
 	link.Started()
 	defer link.Finished()
 	defer link.Send(FilesProcessed{})
@@ -19,10 +19,7 @@ func ProcessActions(actions Actions, link Link) {
 	}
 }
 
-func processArchiveActions(actions struct {
-	Base string
-	FileActions
-}, purgeFolder, tempFolder string, link Link) {
+func processArchiveActions(actions ArchiveActions, purgeFolder, tempFolder string, link Link) {
 	for _, action := range actions.FileActions {
 		if link.ShoudStop() {
 			return

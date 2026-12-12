@@ -105,10 +105,6 @@ type CopyFinished struct {
 	Base, Path string
 }
 
-type FileCopied struct {
-	Base, Path string
-}
-
 type FilesProcessed struct{}
 
 type FolderIdsSet struct{}

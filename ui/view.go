@@ -9,6 +9,7 @@ import (
 )
 
 var (
+	styleTitle          = lipgloss.NewStyle().Foreground(lipgloss.Color("226")).Background(lipgloss.Color("0")).Bold(true).Italic(true)
 	styleScreenTooSmall = lipgloss.NewStyle().Foreground(lipgloss.Color("#7D56F4")).Background(lipgloss.Color("9")).Bold(true)
 	styleFile           = lipgloss.NewStyle().Foreground(lipgloss.Color("231")).Background(lipgloss.Color("17"))
 	styleFileSelected   = lipgloss.NewStyle().Foreground(lipgloss.Color("231")).Background(lipgloss.Color("17")).Bold(true)
@@ -27,46 +28,87 @@ func (m model) View() string {
 	case scanning:
 		s.renderScanning()
 	case scanned:
-		s.renderScanned(true)
-	case moving:
-		s.renderScanned(false)
+		s.renderProgress(true)
+	case confirmed:
+		s.renderProgress(false)
 	}
 
+	log.Println("vvvv")
+	skip := false
+	builder := &strings.Builder{}
+	for _, char := range s.builder.String() {
+		if char == '\x1b' {
+			skip = true
+		} else if skip && char == 'm' {
+			skip = false
+		} else if !skip {
+			if char == '\n' {
+				builder.WriteRune('|')
+			}
+			builder.WriteRune(char)
+		}
+	}
+	log.Print(builder.String())
+	log.Println("^^^^")
 	return s.builder.String()
 }
 
 func (s *state) renderScanning() {
+	length := 0
+	for _, base := range s.bases {
+		if length < len(base) {
+			length = len(base)
+		}
+	}
+	s.setStyle(styleTitle)
+	s.textln("Scanning")
 	s.setStyle(styleFile)
 	for idx, base := range s.bases {
-		s.textf("%s: scanned: %d", base, s.filesScanned[idx])
-		s.newLine()
+		s.textf("%s: scanned: %d", padRight(base, length), s.filesScanned[idx])
+		s.textln("")
 	}
-	s.clearScreen()
-	// for range s.screenHeight - len(s.bases) - 1 {
-	// 	s.newLine()
-	// }
+	s.clearRestOfScreen()
 }
 
-func (s *state) renderScanned(confirm bool) {
-	// s.setStyle(styleFile)
-	s.setStyle(styleFileSelected)
-	s.textf("Origin: %s  files to copy: %d", s.bases[0], len(s.copyCommands))
-	s.newLine()
-	for i := 1; i < len(s.bases); i++ {
-		s.textf("Copy:   %s  files to purge: %d  files to move: %d", s.bases[i], s.toPurge[i], s.toMove[i])
-		s.newLine()
-	}
-	newLines := s.screenHeight - len(s.bases)
+func (s *state) renderProgress(confirm bool) {
+	s.setStyle(styleTitle)
 	if confirm {
-		newLines -= 3
-		s.newLine()
-		s.text("Confirm? y/n")
-		s.newLine()
+		s.textln("Proceed? y/n")
+	} else {
+		s.textln("Progress")
 	}
-	s.clearScreen()
-	// for range s.screenHeight - len(s.bases) - 3 {
-	// 	s.newLine()
-	// }
+
+	totalLines := 0
+	for _, stats := range s.progressStats.stats {
+		totalLines += len(stats.details) + 1
+	}
+	screenLine := 1
+	statsLine := 0
+
+outerLoop:
+	for screenLine < s.screenHeight {
+		for _, stats := range s.progressStats.stats {
+			if statsLine >= s.progressStats.lineOffset {
+				s.setStyle(styleFileSelected)
+				s.textf(" %s: files %d", stats.base, len(stats.details))
+				s.textln("")
+			}
+			screenLine++
+			statsLine++
+			s.setStyle(styleFile)
+			for _, detail := range stats.details {
+				if statsLine >= s.progressStats.lineOffset {
+					s.textf(" %s", detail.path)
+					s.textln("")
+				}
+				screenLine++
+				statsLine++
+				if statsLine >= totalLines || screenLine >= s.screenHeight {
+					break outerLoop
+				}
+			}
+		}
+	}
 }
 
 func (s *state) reset() {
@@ -75,19 +117,21 @@ func (s *state) reset() {
 }
 
 func (s *state) renderTooSmall() string {
+	if s.screenWidth == 0 {
+		return ""
+	}
 	s.setStyle(styleScreenTooSmall)
 	for range s.screenHeight / 2 {
-		s.newLine()
+		s.textln("")
 	}
 	x := (s.screenWidth - 12) / 2
 	for range x {
 		s.text(" ")
 	}
 	s.text("Too Small...")
-	s.newLine()
-	log.Printf("y=%d screenHeight=%d", s.y, s.screenHeight)
+	s.textln("")
 	for s.y < s.screenHeight {
-		s.newLine()
+		s.textln("")
 	}
 	return s.builder.String()
 }
@@ -96,12 +140,12 @@ func (s *state) setStyle(style lipgloss.Style) {
 	s.style = style
 }
 
-func (s *state) text(texts ...string) {
-	for _, text := range texts {
-		runes := []rune(text)
-		s.x += len(runes)
-		s.builder.WriteString(s.style.Render(text))
-	}
+func (s *state) text(text string) {
+	runes := []rune(text)
+	s.x += len(runes)
+	s.builder.WriteString(s.style.Render(text))
+	log.Printf("text:     %d: %q", len(text), text)
+	log.Printf("rendered: %d: %q", len(s.style.Render(text)), s.style.Render(text))
 }
 
 func (s *state) textf(format string, v ...any) {
@@ -109,21 +153,43 @@ func (s *state) textf(format string, v ...any) {
 	s.text(text)
 }
 
-func (s *state) newLine() {
-	for s.x < s.screenWidth {
-		s.builder.WriteString(s.style.Render(" "))
-		s.x++
-	}
-	s.builder.WriteString(s.style.Render("\n"))
+func (s *state) textln(text string) {
+	padded := padRight(text, s.screenWidth-s.x)
+	s.text(padded)
+	s.text("\n")
 	s.x = 0
 	s.y++
 }
 
-func (s *state) clearScreen() {
+func (s *state) clearRestOfScreen() {
 	s.setStyle(styleFile)
 	for s.y < s.screenHeight-1 {
-		s.newLine()
+		s.textln("")
 	}
+}
+
+func padRight(text string, size int) string {
+	runes := []rune(text)
+	if len(runes) > size {
+		return string(runes[:size])
+	}
+	for len(runes) < size {
+		runes = append(runes, ' ')
+	}
+	return string(runes)
+}
+
+func padLeft(text string, size int) string {
+	runes := []rune(text)
+	if len(runes) > size {
+		return string(runes[len(runes)-size:])
+	}
+	padded := []rune{}
+	for len(padded)+len(runes) < size {
+		padded = append(padded, ' ')
+	}
+	padded = append(padded, runes...)
+	return string(padded)
 }
 
 func (s *state) progressBar(done, size, width int) string {

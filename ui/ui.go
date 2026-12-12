@@ -30,7 +30,8 @@ type state struct {
 	// analyses      []*files.Analysis
 	// copyCommands  []files.Copy
 	moved         []bool
-	progressStats []ProgressStats
+	actions       *files.Actions
+	progressStats ProgressStats
 
 	// renderer
 	builder      *strings.Builder
@@ -41,9 +42,19 @@ type state struct {
 }
 
 type ProgressStats struct {
-	path    string
+	stats      []*ArchiveStats
+	lineOffset int
+}
+
+type ArchiveStats struct {
+	base    string
 	copied  int
-	details bool
+	details []FileStats
+}
+
+type FileStats struct {
+	path string
+	size int
 }
 
 type appState int
@@ -51,7 +62,7 @@ type appState int
 const (
 	scanning appState = iota
 	scanned
-	moving
+	confirmed
 )
 
 type Link struct {
@@ -103,7 +114,7 @@ func Run(bases []string) {
 
 			archives:      make([]*files.Archive, len(bases)),
 			moved:         make([]bool, len(bases)),
-			progressStats: make([]ProgressStats, len(bases)),
+			progressStats: ProgressStats{},
 			builder:       &strings.Builder{},
 			filesScanned:  make([]int, len(bases)),
 		},
@@ -111,9 +122,7 @@ func Run(bases []string) {
 	m.state.moved[0] = true
 	program := tea.NewProgram(m, tea.WithAltScreen())
 	m.state.link = newLink(program)
-	for i := range len(m.state.bases) {
-		m.state.progressStats[i].fileIdx = -1
-	}
+	m.state.progressStats.stats = make([]*ArchiveStats, 0, len(bases))
 
 	for _, base := range bases {
 		go files.ScanArchive(base, m.state.link)
@@ -130,6 +139,7 @@ func (m model) Init() tea.Cmd {
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	log.Printf("Update: %T\n", msg)
 	s := m.state
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -142,10 +152,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case "y":
 			if s.appState == scanned {
-				s.appState = moving
-				for i := 1; i < len(s.bases); i++ {
-					go files.MoveFiles(s.bases[i], *s.analyses[i], s.link, s.tempFolder, s.purgeFolder)
-				}
+				s.appState = confirmed
+				go files.ProcessActions(s.actions, s.link)
 			}
 			return m, nil
 		case "n":
@@ -160,44 +168,42 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.archives[s.baseIdx(msg.Base)] = msg
 		allScanned := !slices.ContainsFunc(s.archives, func(arc *files.Archive) bool { return arc == nil })
 		if allScanned {
-			actions := analyzer.Actions(s.archives, s.tempFolder, s.purgeFolder)
-			go files.ProcessActions(actions, s.link)
+			s.actions = analyzer.CalculateActions(s.archives, s.tempFolder, s.purgeFolder)
+
+			for _, archiveMoves := range s.actions.ArchivesMoves {
+				stats := &ArchiveStats{base: archiveMoves.Base}
+				s.progressStats.stats = append(s.progressStats.stats, stats)
+				for _, action := range archiveMoves.FileActions {
+					if purgeAction, ok := action.(files.Purge); ok {
+						stats.details = append(stats.details, FileStats{path: string(purgeAction)})
+					}
+				}
+			}
+
+			stats := &ArchiveStats{base: s.actions.ArchiveCopies.Base}
+			s.progressStats.stats = append(s.progressStats.stats, stats)
+			for _, copyAction := range s.actions.ArchiveCopies.CopyActions {
+				stats.details = append(stats.details, FileStats{path: copyAction.Origin.Path, size: int(copyAction.Origin.Size)})
+			}
+
 			s.appState = scanned
 		}
 
 	case files.FilePurged:
-		idx := s.baseIdx(msg.Base)
-		stats := &s.progressStats[idx]
-		analysis := s.analyses[idx]
-		stats.fileIdx++
-		for stats.fileIdx < len(*analysis)-1 {
-			cmd := (*analysis)[stats.fileIdx]
-			if _, ok := cmd.(files.FilePurged); ok {
-				break
-			}
-		}
+		stats := s.progressStats.stats[0]
+		stats.details = stats.details[1:]
 
-	case files.FileMoved:
+	case files.CopyStarted:
 		break
 
-	case files.CopyFile:
+	case files.CopyProgress:
 		break
 
-	case files.CopyFileProgress:
+	case files.CopyFinished:
 		break
 
-	case files.FileCopied:
-		break
-
-	case files.FilesMoved:
-		s.moved[s.baseIdx(msg.Base)] = true
-		allMoved := true
-		for _, m := range s.moved {
-			allMoved = allMoved && m
-		}
-		if allMoved {
-			go files.CopyFiles(s.bases[0], s.copyCommands, s.link)
-		}
+	case files.FilesProcessed:
+		s.link.lc.Stop()
 
 	case files.Error:
 		log.Panicf("Handle Error: %T %v\n", msg, msg)
