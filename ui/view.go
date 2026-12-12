@@ -12,7 +12,7 @@ var (
 	styleTitle          = lipgloss.NewStyle().Foreground(lipgloss.Color("226")).Background(lipgloss.Color("0")).Bold(true).Italic(true)
 	styleScreenTooSmall = lipgloss.NewStyle().Foreground(lipgloss.Color("#7D56F4")).Background(lipgloss.Color("9")).Bold(true)
 	styleFile           = lipgloss.NewStyle().Foreground(lipgloss.Color("231")).Background(lipgloss.Color("17"))
-	styleFileSelected   = lipgloss.NewStyle().Foreground(lipgloss.Color("231")).Background(lipgloss.Color("17")).Bold(true)
+	styleFileSelected   = lipgloss.NewStyle().Foreground(lipgloss.Color("231")).Background(lipgloss.Color("19")).Bold(true)
 	styleProgressBar    = lipgloss.NewStyle().Foreground(lipgloss.Color("231")).Background(lipgloss.Color("33")).Bold(true)
 )
 
@@ -88,24 +88,33 @@ func (s *state) renderProgress(confirm bool) {
 outerLoop:
 	for screenLine < s.screenHeight {
 		for _, stats := range s.progressStats.stats {
+			log.Printf("#1: line=%d, height=%d", screenLine, s.screenHeight)
+			if statsLine >= totalLines || screenLine >= s.screenHeight {
+				log.Println("#1: break")
+				break outerLoop
+			}
 			if statsLine >= s.progressStats.lineOffset {
 				s.setStyle(styleFileSelected)
 				s.textf(" %s: files %d", stats.base, len(stats.details))
 				s.textln("")
+				log.Printf("#1: base %s", stats.base)
 			}
 			screenLine++
 			statsLine++
 			s.setStyle(styleFile)
 			for _, detail := range stats.details {
+				log.Printf("#2: line=%d, height=%d", screenLine, s.screenHeight)
+				if statsLine >= totalLines || screenLine >= s.screenHeight {
+					log.Println("#2: break")
+					break outerLoop
+				}
 				if statsLine >= s.progressStats.lineOffset {
 					s.textf(" %s", detail.path)
 					s.textln("")
+					log.Printf("#2: file %s", detail.path)
 				}
 				screenLine++
 				statsLine++
-				if statsLine >= totalLines || screenLine >= s.screenHeight {
-					break outerLoop
-				}
 			}
 		}
 	}
@@ -144,8 +153,6 @@ func (s *state) text(text string) {
 	runes := []rune(text)
 	s.x += len(runes)
 	s.builder.WriteString(s.style.Render(text))
-	log.Printf("text:     %d: %q", len(text), text)
-	log.Printf("rendered: %d: %q", len(s.style.Render(text)), s.style.Render(text))
 }
 
 func (s *state) textf(format string, v ...any) {
@@ -166,6 +173,7 @@ func (s *state) clearRestOfScreen() {
 	for s.y < s.screenHeight-1 {
 		s.textln("")
 	}
+	s.text(padRight("", s.screenWidth))
 }
 
 func padRight(text string, size int) string {
