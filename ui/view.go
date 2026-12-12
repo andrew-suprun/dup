@@ -54,23 +54,29 @@ func (m model) View() string {
 }
 
 func (s *state) renderScanning() {
+	length := s.maxBaseLen()
+	s.setStyle(styleTitle)
+	s.textln("Scanning")
+	s.setStyle(styleFile)
+	for idx, base := range s.bases {
+		s.text("%s scanned %4d", padRight(base, length), s.filesScanned[idx])
+		s.textln("")
+	}
+	s.clearRestOfScreen()
+}
+
+func (s *state) maxBaseLen() int {
 	length := 0
 	for _, base := range s.bases {
 		if length < len(base) {
 			length = len(base)
 		}
 	}
-	s.setStyle(styleTitle)
-	s.textln("Scanning")
-	s.setStyle(styleFile)
-	for idx, base := range s.bases {
-		s.textf("%s: scanned: %d", padRight(base, length), s.filesScanned[idx])
-		s.textln("")
-	}
-	s.clearRestOfScreen()
+	return length
 }
 
 func (s *state) renderProgress(confirm bool) {
+	length := s.maxBaseLen()
 	s.setStyle(styleTitle)
 	if confirm {
 		s.textln("Proceed? y/n")
@@ -82,42 +88,40 @@ func (s *state) renderProgress(confirm bool) {
 	for _, stats := range s.progressStats.stats {
 		totalLines += len(stats.details) + 1
 	}
-	screenLine := 1
 	statsLine := 0
 
 outerLoop:
-	for screenLine < s.screenHeight {
-		for _, stats := range s.progressStats.stats {
-			log.Printf("#1: line=%d, height=%d", screenLine, s.screenHeight)
-			if statsLine >= totalLines || screenLine >= s.screenHeight {
-				log.Println("#1: break")
-				break outerLoop
-			}
+	for {
+		for idx, stats := range s.progressStats.stats {
 			if statsLine >= s.progressStats.lineOffset {
 				s.setStyle(styleFileSelected)
-				s.textf(" %s: files %d", stats.base, len(stats.details))
-				s.textln("")
-				log.Printf("#1: base %s", stats.base)
+				if idx == len(s.progressStats.stats)-1 {
+					s.textln(" %s copies %4d", padRight(stats.base, length), len(stats.details))
+				} else {
+					s.textln(" %s purges %4d", padRight(stats.base, length), len(stats.details))
+				}
+				log.Printf("#1: line=%d, height=%d base=%s", s.y, s.screenHeight, stats.base)
+				if statsLine >= totalLines || s.y >= s.screenHeight {
+					log.Println("#1: break")
+					break outerLoop
+				}
 			}
-			screenLine++
 			statsLine++
 			s.setStyle(styleFile)
 			for _, detail := range stats.details {
-				log.Printf("#2: line=%d, height=%d", screenLine, s.screenHeight)
-				if statsLine >= totalLines || screenLine >= s.screenHeight {
-					log.Println("#2: break")
-					break outerLoop
-				}
 				if statsLine >= s.progressStats.lineOffset {
-					s.textf(" %s", detail.path)
-					s.textln("")
-					log.Printf("#2: file %s", detail.path)
+					s.textln(" %s", detail.path)
+					log.Printf("#2: line=%d, height=%d file=%s", s.y, s.screenHeight, detail.path)
+					if statsLine >= totalLines || s.y >= s.screenHeight {
+						log.Println("#2: break")
+						break outerLoop
+					}
 				}
-				screenLine++
 				statsLine++
 			}
 		}
 	}
+	s.clearRestOfScreen()
 }
 
 func (s *state) reset() {
@@ -149,21 +153,20 @@ func (s *state) setStyle(style lipgloss.Style) {
 	s.style = style
 }
 
-func (s *state) text(text string) {
+func (s *state) text(format string, v ...any) {
+	text := fmt.Sprintf(format, v...)
 	runes := []rune(text)
 	s.x += len(runes)
 	s.builder.WriteString(s.style.Render(text))
 }
 
-func (s *state) textf(format string, v ...any) {
+func (s *state) textln(format string, v ...any) {
 	text := fmt.Sprintf(format, v...)
-	s.text(text)
-}
-
-func (s *state) textln(text string) {
 	padded := padRight(text, s.screenWidth-s.x)
-	s.text(padded)
-	s.text("\n")
+	s.text("%s", padded)
+	if s.y < s.screenHeight-1 {
+		s.text("\n")
+	}
 	s.x = 0
 	s.y++
 }
@@ -173,7 +176,7 @@ func (s *state) clearRestOfScreen() {
 	for s.y < s.screenHeight-1 {
 		s.textln("")
 	}
-	s.text(padRight("", s.screenWidth))
+	s.text("%s", padRight("", s.screenWidth))
 }
 
 func padRight(text string, size int) string {
