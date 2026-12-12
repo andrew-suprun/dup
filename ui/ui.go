@@ -175,7 +175,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				s.progressStats.stats = append(s.progressStats.stats, stats)
 				for _, action := range archiveMoves.FileActions {
 					if purgeAction, ok := action.(files.Purge); ok {
-						stats.details = append(stats.details, FileStats{path: string(purgeAction)})
+						stats.details = append(stats.details, FileStats{path: purgeAction.Path})
 					}
 				}
 			}

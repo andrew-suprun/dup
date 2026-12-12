@@ -36,9 +36,13 @@ type FileActions []FileAction
 
 type FileAction any
 
-type Purge string
+type Purge struct {
+	Path string
+}
 
-type MoveToTemp string
+type MoveToTemp struct {
+	Path string
+}
 
 type MoveFromTemp struct {
 	From, To string

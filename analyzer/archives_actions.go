@@ -17,11 +17,11 @@ func CalculateActions(archives []*files.Archive, tempFolder, purgeFolder string)
 		analysis := Analyze(archives[0], archives[i])
 
 		for _, cmd := range *analysis {
-			if cmd, ok := cmd.(files.Copy); ok {
+			if copyCmd, ok := cmd.(files.Copy); ok {
 				added := false
 				for cmdIdx := range copyActions.CopyActions {
 					existingCmd := copyActions.CopyActions[cmdIdx]
-					if cmd.Origin.Path == existingCmd.Origin.Path {
+					if copyCmd.Origin.Path == existingCmd.Origin.Path {
 						existingCmd.CopyBases = append(existingCmd.CopyBases, copyBase)
 						added = true
 						break
@@ -29,7 +29,7 @@ func CalculateActions(archives []*files.Archive, tempFolder, purgeFolder string)
 				}
 				if !added {
 					copyActions.CopyActions = append(copyActions.CopyActions, files.Copy{
-						Origin:    cmd.Origin,
+						Origin:    copyCmd.Origin,
 						CopyBases: []string{copyBase},
 					})
 				}

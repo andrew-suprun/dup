@@ -32,7 +32,7 @@ func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.An
 		if copyFolderById != nil && copyFolderById.Path != originFolder.Path {
 			copyFolderByPath := a.copyArchive.GetFolder(originFolder.Path)
 			if copyFolderByPath != nil && !a.isTempFolder(copyFolderByPath) {
-				*analysis = append(*analysis, files.MoveToTemp(copyFolderByPath.Path))
+				*analysis = append(*analysis, files.MoveToTemp{Path: copyFolderByPath.Path})
 				a.markFolderAsTemp(copyFolderByPath.Path)
 			}
 			if a.isTempFolder(copyFolderById) {
@@ -73,7 +73,7 @@ func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.An
 	for copyIdx := range a.copyArchive.Files {
 		copyFile := &a.copyArchive.Files[copyIdx]
 		if !a.isAnalyzed(copyFile) {
-			*analysis = append(*analysis, files.Purge(copyFile.Path))
+			*analysis = append(*analysis, files.Purge{Path: copyFile.Path})
 			a.setAnalyzed(copyFile)
 		}
 	}

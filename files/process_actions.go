@@ -26,18 +26,16 @@ func processArchiveActions(actions ArchiveActions, purgeFolder, tempFolder strin
 		}
 		switch cmd := action.(type) {
 		case Purge:
-			path := string(cmd)
-			from := filepath.Join(actions.Base, path)
-			to := filepath.Join(actions.Base, purgeFolder, path)
+			from := filepath.Join(actions.Base, cmd.Path)
+			to := filepath.Join(actions.Base, purgeFolder, cmd.Path)
 			if err := move(from, to); err != nil {
 				link.Send(Error{Base: actions.Base, Err: err})
 				return
 			}
-			link.Send(FilePurged{Base: actions.Base, Path: path})
+			link.Send(FilePurged{Base: actions.Base, Path: cmd.Path})
 		case MoveToTemp:
-			path := string(cmd)
-			from := filepath.Join(actions.Base, path)
-			to := filepath.Join(actions.Base, tempFolder, path)
+			from := filepath.Join(actions.Base, cmd.Path)
+			to := filepath.Join(actions.Base, tempFolder, cmd.Path)
 			if err := move(from, to); err != nil {
 				link.Send(Error{Base: actions.Base, Err: err})
 				return
