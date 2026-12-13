@@ -19,7 +19,6 @@ func CleanUp(base string, link Link) {
 	tree := collectStats(base, link)
 	markNonEmptyParents(tree)
 	clearEmpty(tree, link)
-	// log.Println(dump.Dump(tree))
 	link.Send(CleanedUp{Base: base})
 }
 
@@ -67,7 +66,6 @@ func recClearEmpty(path string, folder *folderMeta, link Link) {
 	}
 	childPath := filepath.Join(path, folder.name)
 	if folder.empty {
-		// log.Println("Empty", childPath)
 		err := os.RemoveAll(childPath)
 		if err != nil {
 			return

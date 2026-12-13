@@ -17,6 +17,7 @@ func ProcessActions(actions *Actions, link Link) {
 	for _, archiveActions := range actions.ArchivesMoves {
 		processArchiveActions(archiveActions, actions.PurgeFilePath, actions.TempFilesPath, link)
 	}
+	processCopyActions(actions.ArchiveCopies, link)
 }
 
 func processArchiveActions(actions ArchiveActions, purgeFolder, tempFolder string, link Link) {
@@ -55,12 +56,17 @@ func processArchiveActions(actions ArchiveActions, purgeFolder, tempFolder strin
 				return
 			}
 		case Copy:
-			if err := copy(actions.Base, cmd, link); err != nil {
-				link.Send(Error{Base: actions.Base, Err: err})
-				return
-			}
 		default:
 			panic("UNKNOWN COMMAND")
+		}
+	}
+}
+
+func processCopyActions(actions ArchiveCopies, link Link) {
+	for _, action := range actions.CopyActions {
+		if err := copy(actions.Base, action, link); err != nil {
+			link.Send(Error{Base: actions.Base, Err: err})
+			return
 		}
 	}
 }
@@ -155,9 +161,7 @@ func copy(base string, cmd Copy, link Link) error {
 }
 
 type Writer struct {
-	commands   chan any
-	base, path string
-	file       *os.File
+	commands chan any
 }
 
 type CreateFile struct {
@@ -173,25 +177,27 @@ type CloseFile struct {
 type RemoveFile struct{}
 
 func (writer Writer) run(base string, link Link) {
-	var err error
+	var (
+		err  error
+		path string
+		file *os.File
+		sent int
+	)
 
 	link.Started()
 	defer func() {
-		if writer.file != nil && (err != nil || link.ShoudStop()) {
-			os.Remove(filepath.Join(writer.base, writer.path))
+		if file != nil && (err != nil || link.ShoudStop()) {
+			os.Remove(filepath.Join(base, path))
 		}
 		link.Finished()
 	}()
 
-	sent := 0
 	for cmd := range writer.commands {
 		switch cmd := cmd.(type) {
 		case CreateFile:
-			link.Send(cmd)
 			sent = 0
-			writer.base = base
-			writer.path = cmd.Path
-			fullPath := filepath.Join(writer.base, writer.path)
+			path = cmd.Path
+			fullPath := filepath.Join(base, path)
 			dirPath := filepath.Dir(fullPath)
 			err = os.MkdirAll(dirPath, 0755)
 			if err != nil {
@@ -199,27 +205,29 @@ func (writer Writer) run(base string, link Link) {
 				return
 			}
 
-			writer.file, err = os.Create(fullPath)
+			file, err = os.Create(fullPath)
 			if err != nil {
 				link.Send(Error{Base: base, Err: err})
+				return
 			}
+			link.Send(CopyStarted{Base: base, Path: path})
 
 		case WriteBuffer:
-			n, writeErr := writer.file.Write(cmd)
+			n, writeErr := file.Write(cmd)
 			if writeErr != nil {
-				link.Send(Error{Base: writer.base, Err: err})
+				link.Send(Error{Base: base, Err: err})
 				return
 			}
 			if n < len(cmd) {
-				link.Send(Error{Base: writer.base, Err: errors.New("short file")})
+				link.Send(Error{Base: base, Err: errors.New("short file")})
 				return
 			}
 			sent += n
+			link.Send(CopyProgress{Base: base, Path: path, Copied: sent})
 
 		case CloseFile:
-			link.Send(cmd)
-			fullPath := filepath.Join(writer.base, writer.path)
-			writer.file.Close()
+			fullPath := filepath.Join(base, path)
+			file.Close()
 			err = os.Chtimes(fullPath, time.Now(), cmd.modTime)
 
 			var info os.FileInfo
@@ -227,14 +235,15 @@ func (writer Writer) run(base string, link Link) {
 			if err == nil && info.Size() != cmd.size {
 				os.Remove(fullPath)
 				err = errors.New("Short file")
-				link.Send(Error{Base: writer.base, Err: err})
+				link.Send(Error{Base: base, Err: err})
 				return
 			}
 			setFileHash(fullPath, cmd.size, cmd.modTime, cmd.hash)
-			writer.file = nil
+			file = nil
+			link.Send(CopyFinished{Base: base, Path: path})
 
 		case RemoveFile:
-			os.Remove(filepath.Join(writer.base, writer.path))
+			os.Remove(filepath.Join(base, path))
 		}
 	}
 }

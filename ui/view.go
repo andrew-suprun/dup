@@ -32,11 +32,15 @@ func (m model) View() string {
 	case confirmed:
 		s.renderProgress(false)
 	}
+	// logScreen(s.builder.String())
+	return s.builder.String()
+}
 
+func logScreen(text string) {
 	log.Println("vvvv")
 	skip := false
 	builder := &strings.Builder{}
-	for _, char := range s.builder.String() {
+	for _, char := range text {
 		if char == '\x1b' {
 			skip = true
 		} else if skip && char == 'm' {
@@ -50,7 +54,6 @@ func (m model) View() string {
 	}
 	log.Print(builder.String())
 	log.Println("^^^^")
-	return s.builder.String()
 }
 
 func (s *state) renderScanning() {
@@ -85,40 +88,34 @@ func (s *state) renderProgress(confirm bool) {
 	}
 
 	totalLines := 0
-	for _, stats := range s.progressStats.stats {
-		totalLines += len(stats.details) + 1
+	for _, stats := range s.progressStats.Stats {
+		totalLines += len(stats.Details) + 1
 	}
 	statsLine := 0
 
 outerLoop:
-	for {
-		for idx, stats := range s.progressStats.stats {
-			if statsLine >= s.progressStats.lineOffset {
-				s.setStyle(styleFileSelected)
-				if idx == len(s.progressStats.stats)-1 {
-					s.textln(" %s copies %4d", padRight(stats.base, length), len(stats.details))
-				} else {
-					s.textln(" %s purges %4d", padRight(stats.base, length), len(stats.details))
-				}
-				log.Printf("#1: line=%d, height=%d base=%s", s.y, s.screenHeight, stats.base)
+	for idx, stats := range s.progressStats.Stats {
+		if statsLine >= s.progressStats.LineOffset {
+			s.setStyle(styleFileSelected)
+			if idx == len(s.progressStats.Stats)-1 {
+				s.textln(" %s copies %4d", padRight(stats.Base, length), len(stats.Details))
+			} else {
+				s.textln(" %s purges %4d", padRight(stats.Base, length), len(stats.Details))
+			}
+			if statsLine >= totalLines || s.y >= s.screenHeight {
+				break outerLoop
+			}
+		}
+		statsLine++
+		s.setStyle(styleFile)
+		for _, detail := range stats.Details {
+			if statsLine >= s.progressStats.LineOffset {
+				s.textln(" %s", detail.Path)
 				if statsLine >= totalLines || s.y >= s.screenHeight {
-					log.Println("#1: break")
 					break outerLoop
 				}
 			}
 			statsLine++
-			s.setStyle(styleFile)
-			for _, detail := range stats.details {
-				if statsLine >= s.progressStats.lineOffset {
-					s.textln(" %s", detail.path)
-					log.Printf("#2: line=%d, height=%d file=%s", s.y, s.screenHeight, detail.path)
-					if statsLine >= totalLines || s.y >= s.screenHeight {
-						log.Println("#2: break")
-						break outerLoop
-					}
-				}
-				statsLine++
-			}
 		}
 	}
 	s.clearRestOfScreen()

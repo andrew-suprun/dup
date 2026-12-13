@@ -86,8 +86,6 @@ func Analyze(originArchive *files.Archive, copyArchive *files.Archive) *files.An
 		}
 	}
 
-	// log.Println(a.toString(originArchive))
-	// log.Println(a.toString(copyArchive))
 	return analysis
 }
 

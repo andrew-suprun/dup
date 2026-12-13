@@ -2,7 +2,6 @@ package ui
 
 import (
 	"dup/analyzer"
-	"dup/dump"
 	"dup/files"
 	"dup/lifecycle"
 	"log"
@@ -43,19 +42,19 @@ type state struct {
 }
 
 type ProgressStats struct {
-	stats      []*ArchiveStats
-	lineOffset int
+	Stats      []*ArchiveStats
+	LineOffset int
 }
 
 type ArchiveStats struct {
-	base    string
-	copied  int
-	details []FileStats
+	Base    string
+	Copied  int
+	Details []FileStats
 }
 
 type FileStats struct {
-	path string
-	size int
+	Path string
+	Size int
 }
 
 type appState int
@@ -123,7 +122,7 @@ func Run(bases []string) {
 	m.state.moved[0] = true
 	program := tea.NewProgram(m, tea.WithAltScreen())
 	m.state.link = newLink(program)
-	m.state.progressStats.stats = make([]*ArchiveStats, 0, len(bases))
+	m.state.progressStats.Stats = make([]*ArchiveStats, 0, len(bases))
 
 	for _, base := range bases {
 		go files.ScanArchive(base, m.state.link)
@@ -166,35 +165,36 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.filesScanned[s.baseIdx(msg.Base)] = msg.Scanned
 
 	case *files.Archive:
-		log.Print("#archive: ", dump.Dump(msg))
 		s.archives[s.baseIdx(msg.Base)] = msg
 		allScanned := !slices.ContainsFunc(s.archives, func(arc *files.Archive) bool { return arc == nil })
 		if allScanned {
 			s.actions = analyzer.CalculateActions(s.archives, s.tempFolder, s.purgeFolder)
-			log.Print("# Actions: ", dump.Dump(s.actions))
 
 			for _, archiveMoves := range s.actions.ArchivesMoves {
-				stats := &ArchiveStats{base: archiveMoves.Base}
-				s.progressStats.stats = append(s.progressStats.stats, stats)
+				stats := &ArchiveStats{Base: archiveMoves.Base}
+				s.progressStats.Stats = append(s.progressStats.Stats, stats)
 				for _, action := range archiveMoves.FileActions {
 					if purgeAction, ok := action.(files.Purge); ok {
-						stats.details = append(stats.details, FileStats{path: purgeAction.Path})
+						stats.Details = append(stats.Details, FileStats{Path: purgeAction.Path})
 					}
 				}
 			}
 
-			stats := &ArchiveStats{base: s.actions.ArchiveCopies.Base}
-			s.progressStats.stats = append(s.progressStats.stats, stats)
+			stats := &ArchiveStats{Base: s.actions.ArchiveCopies.Base}
+			s.progressStats.Stats = append(s.progressStats.Stats, stats)
 			for _, copyAction := range s.actions.ArchiveCopies.CopyActions {
-				stats.details = append(stats.details, FileStats{path: copyAction.Origin.Path, size: int(copyAction.Origin.Size)})
+				stats.Details = append(stats.Details, FileStats{Path: copyAction.Origin.Path, Size: int(copyAction.Origin.Size)})
 			}
 
 			s.appState = scanned
 		}
 
 	case files.FilePurged:
-		stats := s.progressStats.stats[0]
-		stats.details = stats.details[1:]
+		for _, stats := range s.progressStats.Stats {
+			if msg.Base == stats.Base {
+				stats.Details = stats.Details[1:]
+			}
+		}
 
 	case files.CopyStarted:
 		break
@@ -203,7 +203,11 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		break
 
 	case files.CopyFinished:
-		break
+		for _, stats := range s.progressStats.Stats {
+			if msg.Base == stats.Base {
+				stats.Details = stats.Details[1:]
+			}
+		}
 
 	case files.FilesProcessed:
 		s.link.lc.Stop()
