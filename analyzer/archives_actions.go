@@ -20,8 +20,8 @@ func CalculateActions(archives []*files.Archive, tempFolder, purgeFolder string)
 			if copyCmd, ok := cmd.(files.Copy); ok {
 				added := false
 				for cmdIdx := range copyActions.CopyActions {
-					existingCmd := copyActions.CopyActions[cmdIdx]
-					if copyCmd.Origin.Path == existingCmd.Origin.Path {
+					existingCmd := &copyActions.CopyActions[cmdIdx]
+					if copyCmd.Origin.Hash == existingCmd.Origin.Hash {
 						existingCmd.CopyBases = append(existingCmd.CopyBases, copyBase)
 						added = true
 						break

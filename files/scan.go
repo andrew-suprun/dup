@@ -27,7 +27,7 @@ func ScanArchive(base string, link Link) {
 	}()
 
 	dirFs := os.DirFS(base)
-	fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
 		time.Sleep(2 * time.Millisecond) // TODO remove
 		if err != nil {
 			return err
@@ -85,6 +85,9 @@ func ScanArchive(base string, link Link) {
 		}
 		return nil
 	})
+	if err != nil {
+		link.Send(Error{Base: base, Err: err})
+	}
 }
 
 const folderMetaFields = 2

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"dup/analyzer"
+	"dup/dump"
 	"dup/files"
 	"dup/lifecycle"
 	"log"
@@ -165,10 +166,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.filesScanned[s.baseIdx(msg.Base)] = msg.Scanned
 
 	case *files.Archive:
+		log.Print("#archive: ", dump.Dump(msg))
 		s.archives[s.baseIdx(msg.Base)] = msg
 		allScanned := !slices.ContainsFunc(s.archives, func(arc *files.Archive) bool { return arc == nil })
 		if allScanned {
 			s.actions = analyzer.CalculateActions(s.archives, s.tempFolder, s.purgeFolder)
+			log.Print("# Actions: ", dump.Dump(s.actions))
 
 			for _, archiveMoves := range s.actions.ArchivesMoves {
 				stats := &ArchiveStats{base: archiveMoves.Base}
