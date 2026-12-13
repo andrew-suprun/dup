@@ -196,9 +196,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
-	case files.CopyStarted:
-		break
-
 	case files.CopyProgress:
 		break
 

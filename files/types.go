@@ -96,10 +96,6 @@ type FilesPurged struct {
 	Base, Path string
 }
 
-type CopyStarted struct {
-	Base, Path string
-}
-
 type CopyProgress struct {
 	Base, Path string
 	Copied     int

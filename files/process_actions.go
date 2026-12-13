@@ -122,7 +122,6 @@ func copy(base string, cmd Copy, link Link) error {
 	}
 	for idx, writer := range copyWriters {
 		writer.commands <- CreateFile{Base: copyBases[idx], Path: cmd.Origin.Path}
-		link.Send(CopyStarted{Base: base, Path: cmd.Origin.Path})
 	}
 
 	var n int
@@ -136,11 +135,6 @@ func copy(base string, cmd Copy, link Link) error {
 		for _, writer := range copyWriters {
 			writer.commands <- WriteBuffer(buf[:n])
 			copied += n
-			link.Send(CopyProgress{
-				Base:   base,
-				Path:   cmd.Origin.Path,
-				Copied: copied,
-			})
 		}
 	}
 
@@ -210,7 +204,7 @@ func (writer Writer) run(base string, link Link) {
 				link.Send(Error{Base: base, Err: err})
 				return
 			}
-			link.Send(CopyStarted{Base: base, Path: path})
+			link.Send(CopyProgress{Base: base, Path: path})
 
 		case WriteBuffer:
 			n, writeErr := file.Write(cmd)
