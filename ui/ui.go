@@ -5,6 +5,7 @@ import (
 	"dup/files"
 	"dup/lifecycle"
 	"log"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -54,13 +55,13 @@ type ProgressStats struct {
 
 type ArchiveStats struct {
 	Base    string
-	Copied  int
+	Copied  int64
 	Details []FileStats
 }
 
 type FileStats struct {
 	Path string
-	Size int
+	Size int64
 }
 
 type appState int
@@ -152,6 +153,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.screenWidth = msg.Width
 
 	case tea.KeyMsg:
+		log.Printf("key: %s", msg.String())
 		switch msg.String() {
 		case "esc":
 			return m, tea.Quit
@@ -165,6 +167,23 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if s.appState == scanned {
 				return m, tea.Quit
 			}
+		case "up":
+			s.progressStats.LineOffset--
+
+		case "down":
+			s.progressStats.LineOffset++
+
+		case "pgup":
+			s.progressStats.LineOffset -= s.screenHeight - 1
+
+		case "pgdown":
+			s.progressStats.LineOffset += s.screenHeight - 1
+
+		case "home":
+			s.progressStats.LineOffset = 0
+
+		case "end":
+			s.progressStats.LineOffset = math.MaxInt
 		}
 	case files.FilesScanned:
 		s.filesScanned[s.baseIdx(msg.Base)] = msg.Scanned
@@ -181,18 +200,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				for _, action := range archiveMoves.FileActions {
 					if purgeAction, ok := action.(files.Purge); ok {
 						stats.Details = append(stats.Details, FileStats{Path: purgeAction.Path})
-						s.progressStats.RemainingPurges++
 					}
 				}
+				s.progressStats.RemainingPurges = len(stats.Details)
 			}
 
 			stats := &ArchiveStats{Base: s.actions.ArchiveCopies.Base}
 			s.progressStats.Stats = append(s.progressStats.Stats, stats)
 			for _, copyAction := range s.actions.ArchiveCopies.CopyActions {
-				stats.Details = append(stats.Details, FileStats{Path: copyAction.Origin.Path, Size: int(copyAction.Origin.Size)})
-				s.progressStats.RemainingCopies++
+				stats.Details = append(stats.Details, FileStats{Path: copyAction.Origin.Path, Size: copyAction.Origin.Size})
 				s.progressStats.TotalCopySize += copyAction.Origin.Size
+				log.Printf("#copy: %s (%d)", copyAction.Origin.Path, copyAction.Origin.Size)
 			}
+			s.progressStats.RemainingCopies = len(stats.Details)
 
 			s.appState = scanned
 		}

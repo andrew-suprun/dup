@@ -80,9 +80,12 @@ func (s *state) maxBaseLen() int {
 }
 
 func (s *state) renderProgress(confirm bool) {
-	stats := s.progressStats
+	stats := &s.progressStats
 	totalFiles := stats.RemainingPurges + stats.RemainingCopies
 	totalLines := totalFiles + len(stats.Stats)
+
+	stats.LineOffset = min(stats.LineOffset, totalLines-s.screenHeight+1)
+	stats.LineOffset = max(stats.LineOffset, 0)
 
 	s.setStyle(styleTitle)
 	if totalFiles == 0 {
@@ -100,7 +103,7 @@ func (s *state) renderProgress(confirm bool) {
 		s.setStyle(styleTitle)
 		s.text(" ")
 		s.setStyle(styleProgressBar)
-		totalProgress := s.progressBar(int(stats.TotalCopied), int(stats.TotalCopySize), s.screenWidth-s.x-13)
+		totalProgress := s.progressBar(stats.TotalCopied, stats.TotalCopySize, s.screenWidth-s.x-13)
 		s.text("%s", totalProgress)
 		s.setStyle(styleTitle)
 		if stats.TotalCopied > 0 {
@@ -229,11 +232,11 @@ func padLeft(text string, size int) string {
 	return string(padded)
 }
 
-func (s *state) progressBar(done, size, width int) string {
+func (s *state) progressBar(done, size int64, width int) string {
 	runes := make([]rune, width)
 	value := 0
 	if size > 0 {
-		value = (done*width*8 + size/4) / size
+		value = (int(done)*width*8 + int(size)/2) / int(size)
 	}
 	idx := 0
 	for ; idx < value/8; idx++ {
@@ -249,7 +252,7 @@ func (s *state) progressBar(done, size, width int) string {
 	return string(runes)
 }
 
-func formatSize(size int) string {
+func formatSize(size int64) string {
 	str := fmt.Sprintf("%15d", size)
 	slice := []string{str[:3], str[3:6], str[6:9], str[9:12]}
 	b := strings.Builder{}

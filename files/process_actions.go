@@ -131,7 +131,7 @@ func processCopyActions(actions ArchiveCopies, link Link) {
 			for _, writer := range copyWriters {
 				writer.commands <- WriteBuffer(buf[:n])
 			}
-			link.Send(CopyProgress{Base: actions.Base, Path: cmd.Origin.Path, Copied: n})
+			link.Send(CopyProgress{Base: actions.Base, Path: cmd.Origin.Path, Copied: int64(n)})
 		}
 
 		sourceFile.Close()

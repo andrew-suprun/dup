@@ -100,7 +100,7 @@ type CopyStarted struct {
 
 type CopyProgress struct {
 	Base, Path string
-	Copied     int
+	Copied     int64
 }
 
 type CopyFinished struct {
