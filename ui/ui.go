@@ -226,17 +226,19 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.CopyStarted:
-		for _, stats := range s.progressStats.Stats {
-			if msg.Base == stats.Base {
-				stats.Copied = 0
-			}
-		}
+		log.Printf("#CopyStarted %q", msg.Path)
+		// for _, stats := range s.progressStats.Stats {
+		// 	if msg.Base == stats.Base {
+		// 		stats.Copied = 0
+		// 	}
+		// }
 		if !s.progressStats.CopyingStarted {
 			s.progressStats.CopyingStarted = true
 			s.progressStats.CopyingStartedTime = time.Now()
 		}
 
 	case files.CopyProgress:
+		log.Printf("#CopyProgress %q: %d", msg.Path, msg.Copied)
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Copied += msg.Copied
@@ -245,10 +247,12 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.CopyFinished:
+		log.Printf("#CopyFinished %q: %d", msg.Path)
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]
 				s.progressStats.RemainingCopies--
+				stats.Copied = 0
 			}
 		}
 

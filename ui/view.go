@@ -238,6 +238,10 @@ func (s *state) progressBar(done, size int64, width int) string {
 	if size > 0 {
 		value = (int(done)*width*8 + int(size)/2) / int(size)
 	}
+	log.Printf("done %d; size %d; width %d; value %d", done, size, width, value)
+	// if value > 8*width {
+	// 	log.Printf("done %d; size %d; width %d; value %d", done, size, width, value)
+	// }
 	idx := 0
 	for ; idx < value/8; idx++ {
 		runes[idx] = '█'
