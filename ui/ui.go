@@ -153,7 +153,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.screenWidth = msg.Width
 
 	case tea.KeyMsg:
-		log.Printf("key: %s", msg.String())
 		switch msg.String() {
 		case "esc":
 			return m, tea.Quit
@@ -210,7 +209,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			for _, copyAction := range s.actions.ArchiveCopies.CopyActions {
 				stats.Details = append(stats.Details, FileStats{Path: copyAction.Origin.Path, Size: copyAction.Origin.Size})
 				s.progressStats.TotalCopySize += copyAction.Origin.Size
-				log.Printf("#copy: %s (%d)", copyAction.Origin.Path, copyAction.Origin.Size)
 			}
 			s.progressStats.RemainingCopies = len(stats.Details)
 
@@ -226,7 +224,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.CopyStarted:
-		log.Printf("#CopyStarted %q", msg.Path)
+		// log.Printf("#CopyStarted %q", msg.Path)
 		// for _, stats := range s.progressStats.Stats {
 		// 	if msg.Base == stats.Base {
 		// 		stats.Copied = 0
@@ -238,7 +236,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.CopyProgress:
-		log.Printf("#CopyProgress %q: %d", msg.Path, msg.Copied)
+		// log.Printf("#CopyProgress %q: %d", msg.Path, msg.Copied)
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Copied += msg.Copied
@@ -247,7 +245,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.CopyFinished:
-		log.Printf("#CopyFinished %q: %d", msg.Path)
+		// log.Printf("#CopyFinished %q: %d", msg.Path)
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]

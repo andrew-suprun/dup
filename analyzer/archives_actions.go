@@ -18,7 +18,7 @@ func CalculateActions(archives []*files.Archive) *files.Actions {
 				added := false
 				for cmdIdx := range copyActions.CopyActions {
 					existingCmd := &copyActions.CopyActions[cmdIdx]
-					if copyCmd.Origin.Hash == existingCmd.Origin.Hash {
+					if copyCmd.Origin.Path == existingCmd.Origin.Path {
 						existingCmd.CopyBases = append(existingCmd.CopyBases, copyBase)
 						added = true
 						break
