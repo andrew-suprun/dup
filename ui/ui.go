@@ -45,8 +45,6 @@ type state struct {
 type ProgressStats struct {
 	Stats              []*ArchiveStats
 	LineOffset         int
-	RemainingPurges    int
-	RemainingCopies    int
 	TotalCopySize      int64
 	TotalCopied        int64
 	CopyingStarted     bool
@@ -201,7 +199,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 						stats.Details = append(stats.Details, FileStats{Path: purgeAction.Path})
 					}
 				}
-				s.progressStats.RemainingPurges = len(stats.Details)
 			}
 
 			stats := &ArchiveStats{Base: s.actions.ArchiveCopies.Base}
@@ -210,7 +207,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				stats.Details = append(stats.Details, FileStats{Path: copyAction.Origin.Path, Size: copyAction.Origin.Size})
 				s.progressStats.TotalCopySize += copyAction.Origin.Size
 			}
-			s.progressStats.RemainingCopies = len(stats.Details)
 
 			s.appState = scanned
 		}
@@ -219,24 +215,16 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]
-				s.progressStats.RemainingPurges--
 			}
 		}
 
 	case files.CopyStarted:
-		// log.Printf("#CopyStarted %q", msg.Path)
-		// for _, stats := range s.progressStats.Stats {
-		// 	if msg.Base == stats.Base {
-		// 		stats.Copied = 0
-		// 	}
-		// }
 		if !s.progressStats.CopyingStarted {
 			s.progressStats.CopyingStarted = true
 			s.progressStats.CopyingStartedTime = time.Now()
 		}
 
 	case files.CopyProgress:
-		// log.Printf("#CopyProgress %q: %d", msg.Path, msg.Copied)
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Copied += msg.Copied
@@ -245,11 +233,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.CopyFinished:
-		// log.Printf("#CopyFinished %q: %d", msg.Path)
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]
-				s.progressStats.RemainingCopies--
 				stats.Copied = 0
 			}
 		}

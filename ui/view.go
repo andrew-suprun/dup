@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"dup/dump"
 	"fmt"
 	"log"
 	"strings"
@@ -37,26 +38,6 @@ func (m model) View() string {
 	return s.builder.String()
 }
 
-func logScreen(text string) {
-	log.Println("vvvv")
-	skip := false
-	builder := &strings.Builder{}
-	for _, char := range text {
-		if char == '\x1b' {
-			skip = true
-		} else if skip && char == 'm' {
-			skip = false
-		} else if !skip {
-			if char == '\n' {
-				builder.WriteRune('|')
-			}
-			builder.WriteRune(char)
-		}
-	}
-	log.Print(builder.String())
-	log.Println("^^^^")
-}
-
 func (s *state) renderScanning() {
 	length := s.maxBaseLen()
 	s.setStyle(styleTitle)
@@ -81,7 +62,12 @@ func (s *state) maxBaseLen() int {
 
 func (s *state) renderProgress(confirm bool) {
 	stats := &s.progressStats
-	totalFiles := stats.RemainingPurges + stats.RemainingCopies
+	copies := len(stats.Stats[len(stats.Stats)-1].Details)
+	purges := 0
+	for _, arcStats := range stats.Stats[:len(stats.Stats)-1] {
+		purges += len(arcStats.Details)
+	}
+	totalFiles := purges + copies
 	totalLines := totalFiles + len(stats.Stats)
 
 	stats.LineOffset = min(stats.LineOffset, totalLines-s.screenHeight+1)
@@ -92,10 +78,10 @@ func (s *state) renderProgress(confirm bool) {
 		s.textln(" Esc to exit.")
 	} else if confirm {
 		s.textln(" Proceed? y/n")
-	} else if stats.RemainingPurges > 0 {
-		s.textln(" Purging: files remain: %d", stats.RemainingPurges)
-	} else if stats.RemainingCopies > 0 {
-		s.text(" Copying: files remain: %d ", stats.RemainingCopies)
+	} else if purges > 0 {
+		s.textln(" Purging: files remain: %d", purges)
+	} else if copies > 0 {
+		s.text(" Copying: files remain: %d ", copies)
 		copyStats := stats.Stats[len(stats.Stats)-1]
 		progress := s.progressBar(copyStats.Copied, copyStats.Details[0].Size, 10)
 		s.setStyle(styleProgressBar)
@@ -219,29 +205,12 @@ func padRight(text string, size int) string {
 	return string(runes)
 }
 
-func padLeft(text string, size int) string {
-	runes := []rune(text)
-	if len(runes) > size {
-		return string(runes[len(runes)-size:])
-	}
-	padded := []rune{}
-	for len(padded)+len(runes) < size {
-		padded = append(padded, ' ')
-	}
-	padded = append(padded, runes...)
-	return string(padded)
-}
-
 func (s *state) progressBar(done, size int64, width int) string {
 	runes := make([]rune, width)
 	value := 0
 	if size > 0 {
 		value = (int(done)*width*8 + int(size)/2) / int(size)
 	}
-	// log.Printf("done %d; size %d; width %d; value %d", done, size, width, value)
-	// if value > 8*width {
-	// 	log.Printf("done %d; size %d; width %d; value %d", done, size, width, value)
-	// }
 	idx := 0
 	for ; idx < value/8; idx++ {
 		runes[idx] = '█'

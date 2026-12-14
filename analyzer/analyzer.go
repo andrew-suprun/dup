@@ -2,7 +2,6 @@ package analyzer
 
 import (
 	"dup/files"
-	"fmt"
 	"strings"
 )
 
@@ -168,32 +167,4 @@ func (a Analyzer) setAnalyzed(file *files.File) {
 func (a Analyzer) isAnalyzed(file *files.File) bool {
 	_, ok := a.analyzed[file]
 	return ok
-}
-
-func (a Analyzer) toString(archive *files.Archive) string {
-	builder := &strings.Builder{}
-	fmt.Fprintf(builder, "Archive: %s\nFolders:\n", archive.Base)
-	for idx := range archive.Folders {
-		folder := &archive.Folders[idx]
-		fmt.Fprintf(builder, "  %s", folder.Path)
-
-		if a.isTempFolder(folder) {
-			fmt.Fprint(builder, "/t")
-		}
-		fmt.Fprintf(builder, ": %s\n", folder.Id)
-	}
-	fmt.Fprintln(builder, "Files:")
-	for idx := range archive.Files {
-		file := &archive.Files[idx]
-		fmt.Fprintf(builder, "  %s", file.Path)
-
-		if a.isTempFile(file) {
-			fmt.Fprint(builder, " :t")
-		}
-		if a.isAnalyzed(file) {
-			fmt.Fprint(builder, " :a")
-		}
-		fmt.Fprintf(builder, ": %s\n", file.Hash)
-	}
-	return builder.String()
 }

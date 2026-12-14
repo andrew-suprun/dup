@@ -80,9 +80,7 @@ func ScanArchive(base string, link Link) {
 				ModTime: modTime,
 				Hash:    hash,
 			})
-			if len(archive.Files)%100 == 0 {
-				link.Send(FilesScanned{Base: base, Scanned: len(archive.Files)})
-			}
+			link.Send(FilesScanned{Base: base, Scanned: len(archive.Files)})
 		}
 		return nil
 	})

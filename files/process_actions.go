@@ -185,7 +185,6 @@ func (writer Writer) run(base string, link Link) {
 	for cmd := range writer.commands {
 		switch cmd := cmd.(type) {
 		case CreateFile:
-			log.Printf("%T: %s", cmd, dump.Dump(cmd))
 			sent = 0
 			path = cmd.Path
 			fullPath := filepath.Join(base, path)
@@ -203,7 +202,6 @@ func (writer Writer) run(base string, link Link) {
 			}
 
 		case WriteBuffer:
-			log.Printf("%T: %d", cmd, len(cmd))
 			n, writeErr := file.Write(cmd)
 			if writeErr != nil {
 				log.Printf("%s: written %d bytes; err=%v", base, n, writeErr)
@@ -219,7 +217,6 @@ func (writer Writer) run(base string, link Link) {
 			sent += n
 
 		case CloseFile:
-			log.Printf("%T: %s", cmd, dump.Dump(cmd))
 			fullPath := filepath.Join(base, path)
 			file.Close()
 			err = os.Chtimes(fullPath, time.Now(), cmd.ModTime)
@@ -237,7 +234,6 @@ func (writer Writer) run(base string, link Link) {
 			file = nil
 
 		case RemoveFile:
-			log.Printf("%T: %s", cmd, dump.Dump(cmd))
 			os.Remove(filepath.Join(base, path))
 		}
 	}
