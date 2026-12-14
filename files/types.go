@@ -16,8 +16,6 @@ type Link interface {
 // Actions
 
 type Actions struct {
-	TempFilesPath string
-	PurgeFilePath string
 	ArchivesMoves []ArchiveActions
 	ArchiveCopies ArchiveCopies
 }

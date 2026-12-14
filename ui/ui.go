@@ -46,6 +46,8 @@ type ProgressStats struct {
 	LineOffset      int
 	RemainingPurges int
 	RemainingCopies int
+	TotalCopySize   int64
+	TotalCopied     int64
 }
 
 type ArchiveStats struct {
@@ -154,7 +156,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "y":
 			if s.appState == scanned {
 				s.appState = confirmed
-				go files.ProcessActions(s.actions, s.link)
+				go files.ProcessActions(s.actions, s.tempFolder, s.purgeFolder, s.link)
 			}
 			return m, nil
 		case "n":
@@ -169,7 +171,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.archives[s.baseIdx(msg.Base)] = msg
 		allScanned := !slices.ContainsFunc(s.archives, func(arc *files.Archive) bool { return arc == nil })
 		if allScanned {
-			s.actions = analyzer.CalculateActions(s.archives, s.tempFolder, s.purgeFolder)
+			s.actions = analyzer.CalculateActions(s.archives)
 
 			for _, archiveMoves := range s.actions.ArchivesMoves {
 				stats := &ArchiveStats{Base: archiveMoves.Base}
@@ -187,6 +189,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			for _, copyAction := range s.actions.ArchiveCopies.CopyActions {
 				stats.Details = append(stats.Details, FileStats{Path: copyAction.Origin.Path, Size: int(copyAction.Origin.Size)})
 				s.progressStats.RemainingCopies++
+				s.progressStats.TotalCopySize += copyAction.Origin.Size
 			}
 
 			s.appState = scanned

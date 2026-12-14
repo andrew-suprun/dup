@@ -10,13 +10,13 @@ import (
 	"time"
 )
 
-func ProcessActions(actions *Actions, link Link) {
+func ProcessActions(actions *Actions, purgePath, tempPath string, link Link) {
 	link.Started()
 	defer link.Finished()
 	defer link.Send(FilesProcessed{})
 
 	for _, archiveActions := range actions.ArchivesMoves {
-		processArchiveActions(archiveActions, actions.PurgeFilePath, actions.TempFilesPath, link)
+		processArchiveActions(archiveActions, purgePath, tempPath, link)
 	}
 	processCopyActions(actions.ArchiveCopies, link)
 }
@@ -63,15 +63,6 @@ func processArchiveActions(actions ArchiveActions, purgeFolder, tempFolder strin
 	}
 }
 
-func processCopyActions(actions ArchiveCopies, link Link) {
-	for _, action := range actions.CopyActions {
-		if err := copy(actions.Base, action, link); err != nil {
-			link.Send(Error{Base: actions.Base, Err: err})
-			return
-		}
-	}
-}
-
 func move(from, to string) error {
 	log.Printf("MOVE from %q\n       to %q\n\n", from, to)
 	if filepath.Dir(from) != filepath.Dir(to) {
@@ -89,7 +80,7 @@ func move(from, to string) error {
 
 const bufSize int64 = 256 * 1024
 
-func copy(base string, cmd Copy, link Link) error {
+func processCopyActions(actions ArchiveCopies, link Link) {
 	writers := map[string]*Writer{}
 
 	defer func() {
@@ -98,63 +89,64 @@ func copy(base string, cmd Copy, link Link) error {
 		}
 	}()
 
-	if link.ShoudStop() {
-		return nil
-	}
-	originPath := filepath.Join(base, cmd.Origin.Path)
-	log.Println("COPY", originPath)
-	copyWriters := []*Writer{}
-	copyBases := []string{}
-	for _, copyBase := range cmd.CopyBases {
-		copyBases = append(copyBases, copyBase)
-		log.Println("  to", copyBase)
-		writer, _ := writers[copyBase]
-		if writer == nil {
-			writer = &Writer{commands: make(chan any, 16)}
-			writers[copyBase] = writer
-			go writer.run(copyBase, link)
+	for _, cmd := range actions.CopyActions {
+		if link.ShoudStop() {
+			return
 		}
-		copyWriters = append(copyWriters, writer)
-	}
-	sourceFile, err := os.Open(originPath)
-	if err != nil {
-		link.Send(Error{Err: err})
-		return err
-	}
-	for idx, writer := range copyWriters {
-		writer.commands <- CreateFile{Base: copyBases[idx], Path: cmd.Origin.Path}
-		link.Send(CopyProgress{Base: base, Path: cmd.Origin.Path})
-	}
-
-	var n int
-	copied := 0
-	for !link.ShoudStop() {
-		buf := make([]byte, bufSize)
-		n, err = sourceFile.Read(buf)
+		originPath := filepath.Join(actions.Base, cmd.Origin.Path)
+		log.Println("COPY", originPath)
+		copyWriters := []*Writer{}
+		copyBases := []string{}
+		for _, copyBase := range cmd.CopyBases {
+			copyBases = append(copyBases, copyBase)
+			log.Println("  to", copyBase)
+			writer, _ := writers[copyBase]
+			if writer == nil {
+				writer = &Writer{commands: make(chan any, 16)}
+				writers[copyBase] = writer
+				go writer.run(copyBase, link)
+			}
+			copyWriters = append(copyWriters, writer)
+		}
+		sourceFile, err := os.Open(originPath)
 		if err != nil {
-			break
+			link.Send(Error{Err: err})
+			return
 		}
-		for _, writer := range copyWriters {
-			writer.commands <- WriteBuffer(buf[:n])
-			copied += n
-			link.Send(CopyProgress{Base: base, Path: cmd.Origin.Path, Copied: copied})
+		for idx, writer := range copyWriters {
+			writer.commands <- CreateFile{Base: copyBases[idx], Path: cmd.Origin.Path}
+			link.Send(CopyProgress{Base: actions.Base, Path: cmd.Origin.Path})
 		}
+
+		var n int
+		copied := 0
+		for !link.ShoudStop() {
+			buf := make([]byte, bufSize)
+			n, err = sourceFile.Read(buf)
+			if err != nil {
+				break
+			}
+			for _, writer := range copyWriters {
+				writer.commands <- WriteBuffer(buf[:n])
+				copied += n
+				link.Send(CopyProgress{Base: actions.Base, Path: cmd.Origin.Path, Copied: copied})
+			}
+		}
+
+		sourceFile.Close()
+		link.Send(CopyFinished{Base: actions.Base, Path: cmd.Origin.Path})
+
+		if err == io.EOF {
+			for _, writer := range copyWriters {
+				writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
+			}
+		} else {
+			for _, writer := range copyWriters {
+				writer.commands <- RemoveFile{}
+			}
+		}
+
 	}
-
-	sourceFile.Close()
-	link.Send(CopyFinished{Base: base, Path: cmd.Origin.Path})
-
-	if err == io.EOF {
-		for _, writer := range copyWriters {
-			writer.commands <- CloseFile{cmd.Origin.Size, cmd.Origin.ModTime, cmd.Origin.Hash}
-		}
-	} else {
-		for _, writer := range copyWriters {
-			writer.commands <- RemoveFile{}
-		}
-	}
-
-	return nil
 }
 
 type Writer struct {

@@ -4,11 +4,8 @@ import (
 	"dup/files"
 )
 
-func CalculateActions(archives []*files.Archive, tempFolder, purgeFolder string) *files.Actions {
-	result := &files.Actions{
-		TempFilesPath: tempFolder,
-		PurgeFilePath: purgeFolder,
-	}
+func CalculateActions(archives []*files.Archive) *files.Actions {
+	result := &files.Actions{}
 
 	copyActions := files.ArchiveCopies{Base: archives[0].Base}
 	for i := 1; i < len(archives); i++ {
