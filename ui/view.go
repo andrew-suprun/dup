@@ -120,7 +120,12 @@ outerLoop:
 		s.setStyle(styleFile)
 		for _, detail := range stats.Details {
 			if statsLine >= s.progressStats.LineOffset {
-				s.textln(" %s", detail.Path)
+				if detail.Size == 0 {
+					s.textln(" %s", detail.Path)
+				} else {
+					s.text(" %s", padRight(detail.Path, s.screenWidth-s.x-22))
+					s.textln(" %s", formatSize(detail.Size))
+				}
 				if statsLine >= totalLines || s.y >= s.screenHeight {
 					break outerLoop
 				}
