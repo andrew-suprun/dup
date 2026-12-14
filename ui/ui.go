@@ -42,12 +42,14 @@ type state struct {
 }
 
 type ProgressStats struct {
-	Stats           []*ArchiveStats
-	LineOffset      int
-	RemainingPurges int
-	RemainingCopies int
-	TotalCopySize   int64
-	TotalCopied     int64
+	Stats              []*ArchiveStats
+	LineOffset         int
+	RemainingPurges    int
+	RemainingCopies    int
+	TotalCopySize      int64
+	TotalCopied        int64
+	CopyingStarted     bool
+	CopyingStartedTime time.Time
 }
 
 type ArchiveStats struct {
@@ -204,11 +206,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case files.CopyStarted:
-		log.Printf("#started")
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Copied = 0
 			}
+		}
+		if !s.progressStats.CopyingStarted {
+			s.progressStats.CopyingStarted = true
+			s.progressStats.CopyingStartedTime = time.Now()
 		}
 
 	case files.CopyProgress:
@@ -216,12 +221,10 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.Base == stats.Base {
 				stats.Copied += msg.Copied
 				s.progressStats.TotalCopied += int64(msg.Copied)
-				log.Printf("#progress copied=%d, total=%d", stats.Copied, s.progressStats.TotalCopied)
 			}
 		}
 
 	case files.CopyFinished:
-		log.Printf("#finished")
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]

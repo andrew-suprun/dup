@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
 )
@@ -79,42 +80,51 @@ func (s *state) maxBaseLen() int {
 }
 
 func (s *state) renderProgress(confirm bool) {
-	totalFiles := s.progressStats.RemainingPurges + s.progressStats.RemainingCopies
-	totalLines := totalFiles + len(s.progressStats.Stats)
+	stats := s.progressStats
+	totalFiles := stats.RemainingPurges + stats.RemainingCopies
+	totalLines := totalFiles + len(stats.Stats)
 
 	s.setStyle(styleTitle)
 	if totalFiles == 0 {
 		s.textln(" Esc to exit.")
 	} else if confirm {
 		s.textln(" Proceed? y/n")
-	} else if s.progressStats.RemainingPurges > 0 {
-		s.textln(" Purging: files remain: %d", s.progressStats.RemainingPurges)
-	} else if s.progressStats.RemainingCopies > 0 {
-		s.text(" Copying: files remain: %d ", s.progressStats.RemainingCopies)
-		copyStats := s.progressStats.Stats[len(s.progressStats.Stats)-1]
+	} else if stats.RemainingPurges > 0 {
+		s.textln(" Purging: files remain: %d", stats.RemainingPurges)
+	} else if stats.RemainingCopies > 0 {
+		s.text(" Copying: files remain: %d ", stats.RemainingCopies)
+		copyStats := stats.Stats[len(stats.Stats)-1]
 		progress := s.progressBar(copyStats.Copied, copyStats.Details[0].Size, 10)
 		s.setStyle(styleProgressBar)
 		s.text("%s", progress)
 		s.setStyle(styleTitle)
 		s.text(" ")
 		s.setStyle(styleProgressBar)
-		totalProgress := s.progressBar(int(s.progressStats.TotalCopied), int(s.progressStats.TotalCopySize), 40)
+		totalProgress := s.progressBar(int(stats.TotalCopied), int(stats.TotalCopySize), s.screenWidth-s.x-13)
 		s.text("%s", totalProgress)
 		s.setStyle(styleTitle)
-		s.textln("")
+		if stats.TotalCopied > 0 {
+			now := time.Now()
+			copyingDuration := float64(int64(now.Sub(stats.CopyingStartedTime)))
+			totalDuration := copyingDuration * float64(stats.TotalCopySize) / float64(stats.TotalCopied)
+			remainingDuration := time.Duration(totalDuration - copyingDuration)
+			s.textln("%12s", remainingDuration.Round(time.Second))
+		} else {
+			s.textln("")
+		}
 	}
 
 	statsLine := 0
 
 	length := s.maxBaseLen()
 outerLoop:
-	for idx, stats := range s.progressStats.Stats {
-		if statsLine >= s.progressStats.LineOffset {
+	for idx, arcStats := range stats.Stats {
+		if statsLine >= stats.LineOffset {
 			s.setStyle(styleFileSelected)
-			if idx == len(s.progressStats.Stats)-1 {
-				s.textln(" %s copies %4d", padRight(stats.Base, length), len(stats.Details))
+			if idx == len(stats.Stats)-1 {
+				s.textln(" %s copies %4d", padRight(arcStats.Base, length), len(arcStats.Details))
 			} else {
-				s.textln(" %s purges %4d", padRight(stats.Base, length), len(stats.Details))
+				s.textln(" %s purges %4d", padRight(arcStats.Base, length), len(arcStats.Details))
 			}
 			if statsLine >= totalLines || s.y >= s.screenHeight {
 				break outerLoop
@@ -122,8 +132,8 @@ outerLoop:
 		}
 		statsLine++
 		s.setStyle(styleFile)
-		for _, detail := range stats.Details {
-			if statsLine >= s.progressStats.LineOffset {
+		for _, detail := range arcStats.Details {
+			if statsLine >= stats.LineOffset {
 				if detail.Size == 0 {
 					s.textln(" %s", detail.Path)
 				} else {
@@ -224,7 +234,6 @@ func (s *state) progressBar(done, size, width int) string {
 	value := 0
 	if size > 0 {
 		value = (done*width*8 + size/4) / size
-		log.Printf("progress: done %d; size %d; width %d; value %d", done, size, width, value)
 	}
 	idx := 0
 	for ; idx < value/8; idx++ {
