@@ -158,7 +158,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "y":
 			if s.appState == scanned {
 				s.appState = confirmed
-				go files.ProcessActions(s.actions, s.tempFolder, s.purgeFolder, s.link)
+				go files.ProcessActions(s.actions, s.purgeFolder, s.tempFolder, s.link)
 			}
 			return m, nil
 		case "n":

@@ -22,6 +22,7 @@ func ScanArchive(base string, link Link) {
 	link.Started()
 
 	defer func() {
+		link.Send(FilesScanned{Base: base, Scanned: len(archive.Files)})
 		link.Send(archive)
 		link.Finished()
 	}()
@@ -53,7 +54,7 @@ func ScanArchive(base string, link Link) {
 			archive.Folders = append(archive.Folders, Folder{Path: path, Id: id})
 
 		} else if d.Type().IsRegular() {
-			if d.Name() == ".DS_Store" {
+			if d.Name() == ".DS_Store" || strings.HasPrefix(d.Name(), "._") {
 				return nil
 			}
 			info, err := d.Info()
