@@ -42,8 +42,10 @@ type state struct {
 }
 
 type ProgressStats struct {
-	Stats      []*ArchiveStats
-	LineOffset int
+	Stats           []*ArchiveStats
+	LineOffset      int
+	RemainingPurges int
+	RemainingCopies int
 }
 
 type ArchiveStats struct {
@@ -139,7 +141,6 @@ func (m model) Init() tea.Cmd {
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	log.Printf("Update: %T\n", msg)
 	s := m.state
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -176,6 +177,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				for _, action := range archiveMoves.FileActions {
 					if purgeAction, ok := action.(files.Purge); ok {
 						stats.Details = append(stats.Details, FileStats{Path: purgeAction.Path})
+						s.progressStats.RemainingPurges++
 					}
 				}
 			}
@@ -184,6 +186,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.progressStats.Stats = append(s.progressStats.Stats, stats)
 			for _, copyAction := range s.actions.ArchiveCopies.CopyActions {
 				stats.Details = append(stats.Details, FileStats{Path: copyAction.Origin.Path, Size: int(copyAction.Origin.Size)})
+				s.progressStats.RemainingCopies++
 			}
 
 			s.appState = scanned
@@ -193,16 +196,22 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]
+				s.progressStats.RemainingPurges--
 			}
 		}
 
 	case files.CopyProgress:
-		break
+		for _, stats := range s.progressStats.Stats {
+			if msg.Base == stats.Base {
+				stats.Copied = msg.Copied
+			}
+		}
 
 	case files.CopyFinished:
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]
+				s.progressStats.RemainingCopies--
 			}
 		}
 

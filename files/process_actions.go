@@ -1,6 +1,7 @@
 package files
 
 import (
+	"dup/dump"
 	"errors"
 	"io"
 	"log"
@@ -111,7 +112,7 @@ func copy(base string, cmd Copy, link Link) error {
 		if writer == nil {
 			writer = &Writer{commands: make(chan any, 16)}
 			writers[copyBase] = writer
-			go writer.run(base, link)
+			go writer.run(copyBase, link)
 		}
 		copyWriters = append(copyWriters, writer)
 	}
@@ -122,6 +123,7 @@ func copy(base string, cmd Copy, link Link) error {
 	}
 	for idx, writer := range copyWriters {
 		writer.commands <- CreateFile{Base: copyBases[idx], Path: cmd.Origin.Path}
+		link.Send(CopyProgress{Base: base, Path: cmd.Origin.Path})
 	}
 
 	var n int
@@ -135,6 +137,7 @@ func copy(base string, cmd Copy, link Link) error {
 		for _, writer := range copyWriters {
 			writer.commands <- WriteBuffer(buf[:n])
 			copied += n
+			link.Send(CopyProgress{Base: base, Path: cmd.Origin.Path, Copied: copied})
 		}
 	}
 
@@ -189,6 +192,7 @@ func (writer Writer) run(base string, link Link) {
 	for cmd := range writer.commands {
 		switch cmd := cmd.(type) {
 		case CreateFile:
+			log.Printf("%s: cmd (%T): %v", base, cmd, dump.Dump(cmd))
 			sent = 0
 			path = cmd.Path
 			fullPath := filepath.Join(base, path)
@@ -200,14 +204,17 @@ func (writer Writer) run(base string, link Link) {
 			}
 
 			file, err = os.Create(fullPath)
+			log.Printf("%s: created file %q; err=%v", base, fullPath, err)
 			if err != nil {
 				link.Send(Error{Base: base, Err: err})
 				return
 			}
-			link.Send(CopyProgress{Base: base, Path: path})
 
 		case WriteBuffer:
 			n, writeErr := file.Write(cmd)
+			if writeErr != nil {
+				log.Printf("%s: written %d bytes; err=%v", base, n, writeErr)
+			}
 			if writeErr != nil {
 				link.Send(Error{Base: base, Err: err})
 				return
@@ -217,27 +224,30 @@ func (writer Writer) run(base string, link Link) {
 				return
 			}
 			sent += n
-			link.Send(CopyProgress{Base: base, Path: path, Copied: sent})
 
 		case CloseFile:
+			log.Printf("%s: cmd (%T): %v", base, cmd, dump.Dump(cmd))
 			fullPath := filepath.Join(base, path)
 			file.Close()
+			log.Printf("%s: closed %q", base, fullPath)
 			err = os.Chtimes(fullPath, time.Now(), cmd.modTime)
 
 			var info os.FileInfo
 			info, err = os.Stat(fullPath)
 			if err == nil && info.Size() != cmd.size {
 				os.Remove(fullPath)
+				log.Printf("%s: removed %q; size=%d expected=%d", base, fullPath, info.Size(), cmd.size)
 				err = errors.New("Short file")
 				link.Send(Error{Base: base, Err: err})
 				return
 			}
 			setFileHash(fullPath, cmd.size, cmd.modTime, cmd.hash)
 			file = nil
-			link.Send(CopyFinished{Base: base, Path: path})
 
 		case RemoveFile:
+			log.Printf("%s: cmd (%T): %v", base, cmd, dump.Dump(cmd))
 			os.Remove(filepath.Join(base, path))
+			log.Printf("%s: removed %q", base, path)
 		}
 	}
 }

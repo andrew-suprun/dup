@@ -79,20 +79,29 @@ func (s *state) maxBaseLen() int {
 }
 
 func (s *state) renderProgress(confirm bool) {
-	length := s.maxBaseLen()
+	totalFiles := s.progressStats.RemainingPurges + s.progressStats.RemainingCopies
+	totalLines := totalFiles + len(s.progressStats.Stats)
+
 	s.setStyle(styleTitle)
-	if confirm {
-		s.textln("Proceed? y/n")
-	} else {
-		s.textln("Progress")
+	if totalFiles == 0 {
+		s.textln(" Esc to exit.")
+	} else if confirm {
+		s.textln(" Proceed? y/n")
+	} else if s.progressStats.RemainingPurges > 0 {
+		s.textln(" Purging: files remain: %d", s.progressStats.RemainingPurges)
+	} else if s.progressStats.RemainingCopies > 0 {
+		s.text(" Copying: files remain: %d ", s.progressStats.RemainingCopies)
+		copyStats := s.progressStats.Stats[len(s.progressStats.Stats)-1]
+		progress := s.progressBar(copyStats.Copied, copyStats.Details[0].Size, 10)
+		s.setStyle(styleProgressBar)
+		s.text("%s", progress)
+		s.setStyle(styleTitle)
+		s.textln("")
 	}
 
-	totalLines := 0
-	for _, stats := range s.progressStats.Stats {
-		totalLines += len(stats.Details) + 1
-	}
 	statsLine := 0
 
+	length := s.maxBaseLen()
 outerLoop:
 	for idx, stats := range s.progressStats.Stats {
 		if statsLine >= s.progressStats.LineOffset {
@@ -160,6 +169,7 @@ func (s *state) text(format string, v ...any) {
 func (s *state) textln(format string, v ...any) {
 	text := fmt.Sprintf(format, v...)
 	padded := padRight(text, s.screenWidth-s.x)
+	log.Printf("textln: %d:%d format: %q result: (%d) %q", s.x, s.y, format, len(padded), padded)
 	s.text("%s", padded)
 	if s.y < s.screenHeight-1 {
 		s.text("\n")
