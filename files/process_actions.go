@@ -110,27 +110,28 @@ func processCopyActions(actions ArchiveCopies, link Link) {
 		}
 		sourceFile, err := os.Open(originPath)
 		if err != nil {
-			link.Send(Error{Err: err})
+			link.Send(Error{Base: actions.Base, Err: err})
 			return
 		}
 		for idx, writer := range copyWriters {
 			writer.commands <- CreateFile{Base: copyBases[idx], Path: cmd.Origin.Path}
-			link.Send(CopyProgress{Base: actions.Base, Path: cmd.Origin.Path})
 		}
+		link.Send(CopyStarted{Base: actions.Base, Path: cmd.Origin.Path})
 
 		var n int
-		copied := 0
 		for !link.ShoudStop() {
 			buf := make([]byte, bufSize)
 			n, err = sourceFile.Read(buf)
-			if err != nil {
+			if err == io.EOF {
 				break
+			} else if err != nil {
+				link.Send(Error{Base: actions.Base, Err: err})
+				return
 			}
 			for _, writer := range copyWriters {
 				writer.commands <- WriteBuffer(buf[:n])
-				copied += n
-				link.Send(CopyProgress{Base: actions.Base, Path: cmd.Origin.Path, Copied: copied})
 			}
+			link.Send(CopyProgress{Base: actions.Base, Path: cmd.Origin.Path, Copied: n})
 		}
 
 		sourceFile.Close()

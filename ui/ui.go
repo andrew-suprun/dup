@@ -203,14 +203,25 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 
+	case files.CopyStarted:
+		log.Printf("#started")
+		for _, stats := range s.progressStats.Stats {
+			if msg.Base == stats.Base {
+				stats.Copied = 0
+			}
+		}
+
 	case files.CopyProgress:
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
-				stats.Copied = msg.Copied
+				stats.Copied += msg.Copied
+				s.progressStats.TotalCopied += int64(msg.Copied)
+				log.Printf("#progress copied=%d, total=%d", stats.Copied, s.progressStats.TotalCopied)
 			}
 		}
 
 	case files.CopyFinished:
+		log.Printf("#finished")
 		for _, stats := range s.progressStats.Stats {
 			if msg.Base == stats.Base {
 				stats.Details = stats.Details[1:]

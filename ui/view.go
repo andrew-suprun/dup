@@ -93,9 +93,13 @@ func (s *state) renderProgress(confirm bool) {
 		s.text(" Copying: files remain: %d ", s.progressStats.RemainingCopies)
 		copyStats := s.progressStats.Stats[len(s.progressStats.Stats)-1]
 		progress := s.progressBar(copyStats.Copied, copyStats.Details[0].Size, 10)
-		log.Printf("progress len: %d", len(progress))
 		s.setStyle(styleProgressBar)
 		s.text("%s", progress)
+		s.setStyle(styleTitle)
+		s.text(" ")
+		s.setStyle(styleProgressBar)
+		totalProgress := s.progressBar(int(s.progressStats.TotalCopied), int(s.progressStats.TotalCopySize), 40)
+		s.text("%s", totalProgress)
 		s.setStyle(styleTitle)
 		s.textln("")
 	}
@@ -175,7 +179,6 @@ func (s *state) text(format string, v ...any) {
 func (s *state) textln(format string, v ...any) {
 	text := fmt.Sprintf(format, v...)
 	padded := padRight(text, s.screenWidth-s.x)
-	log.Printf("textln: %d:%d format: %q result: (%d) %q", s.x, s.y, format, len(padded), padded)
 	s.text("%s", padded)
 	if s.y < s.screenHeight-1 {
 		s.text("\n")
@@ -220,7 +223,8 @@ func (s *state) progressBar(done, size, width int) string {
 	runes := make([]rune, width)
 	value := 0
 	if size > 0 {
-		value = (done*width*8 + size/2) / size
+		value = (done*width*8 + size/4) / size
+		log.Printf("progress: done %d; size %d; width %d; value %d", done, size, width, value)
 	}
 	idx := 0
 	for ; idx < value/8; idx++ {
