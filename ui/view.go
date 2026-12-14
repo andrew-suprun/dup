@@ -93,6 +93,7 @@ func (s *state) renderProgress(confirm bool) {
 		s.text(" Copying: files remain: %d ", s.progressStats.RemainingCopies)
 		copyStats := s.progressStats.Stats[len(s.progressStats.Stats)-1]
 		progress := s.progressBar(copyStats.Copied, copyStats.Details[0].Size, 10)
+		log.Printf("progress len: %d", len(progress))
 		s.setStyle(styleProgressBar)
 		s.text("%s", progress)
 		s.setStyle(styleTitle)
@@ -227,7 +228,7 @@ func (s *state) progressBar(done, size, width int) string {
 	for ; idx < int(width); idx++ {
 		runes[idx] = ' '
 	}
-	return s.style.Render(string(runes))
+	return string(runes)
 }
 
 func formatSize(size int) string {
