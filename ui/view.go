@@ -1,9 +1,7 @@
 package ui
 
 import (
-	"dup/dump"
 	"fmt"
-	"log"
 	"strings"
 	"time"
 
@@ -44,7 +42,7 @@ func (s *state) renderScanning() {
 	s.textln("Scanning")
 	s.setStyle(styleFile)
 	for idx, base := range s.bases {
-		s.text("%s scanned %4d", padRight(base, length), s.filesScanned[idx])
+		s.text("%s %5d", padRight(base, length), s.filesScanned[idx])
 		s.textln("")
 	}
 	s.clearRestOfScreen()
@@ -81,15 +79,15 @@ func (s *state) renderProgress(confirm bool) {
 	} else if purges > 0 {
 		s.textln(" Purging: files remain: %d", purges)
 	} else if copies > 0 {
-		s.text(" Copying: files remain: %d ", copies)
+		s.text(" Copying file: ")
 		copyStats := stats.Stats[len(stats.Stats)-1]
 		progress := s.progressBar(copyStats.Copied, copyStats.Details[0].Size, 10)
 		s.setStyle(styleProgressBar)
 		s.text("%s", progress)
 		s.setStyle(styleTitle)
-		s.text(" ")
+		s.text(" total: ")
 		s.setStyle(styleProgressBar)
-		totalProgress := s.progressBar(stats.TotalCopied, stats.TotalCopySize, s.screenWidth-s.x-13)
+		totalProgress := s.progressBar(stats.TotalCopied, stats.TotalCopySize, s.screenWidth-s.x-11)
 		s.text("%s", totalProgress)
 		s.setStyle(styleTitle)
 		if stats.TotalCopied > 0 {
@@ -97,7 +95,7 @@ func (s *state) renderProgress(confirm bool) {
 			copyingDuration := float64(int64(now.Sub(stats.CopyingStartedTime)))
 			totalDuration := copyingDuration * float64(stats.TotalCopySize) / float64(stats.TotalCopied)
 			remainingDuration := time.Duration(totalDuration - copyingDuration)
-			s.textln("%12s", remainingDuration.Round(time.Second))
+			s.textln("%s", formatDuration(remainingDuration.Round(time.Second)))
 		} else {
 			s.textln("")
 		}
@@ -239,4 +237,12 @@ func formatSize(size int64) string {
 	}
 	b.WriteString(str[12:])
 	return b.String()
+}
+
+func formatDuration(d time.Duration) string {
+	seconds := d.Milliseconds() / 1000
+	minutes := seconds / 60
+	hours := seconds / 60
+	seconds = seconds % 3600
+	return fmt.Sprintf("%4d:%02d:%02d", hours, minutes, seconds)
 }
