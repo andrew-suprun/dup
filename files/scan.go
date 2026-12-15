@@ -29,7 +29,6 @@ func ScanArchive(base string, link Link) {
 
 	dirFs := os.DirFS(base)
 	err := fs.WalkDir(dirFs, ".", func(path string, d fs.DirEntry, err error) error {
-		time.Sleep(2 * time.Millisecond) // TODO remove
 		if err != nil {
 			return err
 		}
@@ -42,7 +41,8 @@ func ScanArchive(base string, link Link) {
 			}
 
 			id := ""
-			meta := getMeta(path)
+			fullPath := filepath.Join(base, path)
+			meta := getMeta(fullPath)
 			record := strings.Split(meta, ",")
 			if len(record) == folderMetaFields {
 				version := record[0]

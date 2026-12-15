@@ -3,33 +3,28 @@ package files
 import (
 	"crypto/rand"
 	"fmt"
+	"path/filepath"
 )
 
-func SetFolderIds(originBase string, archives map[string]*Archive, link Link) {
+func SetFolderIds(archives []*Archive, link Link) {
 	defer link.Send(FolderIdsSet{})
 
-	originFolder := archives[originBase]
-	for originIdx := range originFolder.Folders {
+	originArchive := archives[0]
+	for originIdx := range originArchive.Folders {
 		if link.ShoudStop() {
 			return
 		}
-		originFolder := &originFolder.Folders[originIdx]
+		originFolder := &originArchive.Folders[originIdx]
 
 		if originFolder.Id == "" {
+			originPath := filepath.Join(originArchive.Base, originFolder.Path)
 			originFolder.Id = rand.Text()
-			setMeta(originFolder.Path, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
+			setMeta(originPath, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
 		}
 
-		for base, archive := range archives {
-			if base == originBase {
-				continue
-			}
-			for copyIdx := range archive.Folders {
-				copyFolder := &archive.Folders[copyIdx]
-				if originFolder.Path == copyFolder.Path && copyFolder.Id != originFolder.Id {
-					setMeta(copyFolder.Path, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
-				}
-			}
+		for _, copyArchive := range archives[1:] {
+			copyPath := filepath.Join(copyArchive.Base, originFolder.Path)
+			setMeta(copyPath, fmt.Sprintf("%s,%s", folderMetaVersion, originFolder.Id))
 		}
 	}
 }

@@ -13,7 +13,6 @@ type folderMeta struct {
 
 func CleanUp(base string, link Link) {
 	link.Started()
-
 	defer link.Finished()
 
 	tree := collectStats(base, link)

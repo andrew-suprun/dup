@@ -31,8 +31,13 @@ func (m model) View() string {
 		s.renderProgress(true)
 	case confirmed:
 		s.renderProgress(false)
+	case settingFolderIds:
+		s.setStyle(styleTitle)
+		s.textln("Setting Folder IDs")
+	case cleaningUp:
+		s.setStyle(styleTitle)
+		s.textln("Cleaning Up")
 	}
-	// logScreen(s.builder.String())
 	return s.builder.String()
 }
 
